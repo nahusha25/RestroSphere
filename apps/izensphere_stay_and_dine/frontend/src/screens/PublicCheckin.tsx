@@ -157,7 +157,6 @@ export default function PublicCheckin() {
     id_type: "", id_number: "", email: "", nationality: "",
     address_line: "", city: "", eta: "", special_requests: "",
   })
-  const [signature, setSignature] = useState("")
   const [addrImage, setAddrImage] = useState("") // data-URL of the address proof
   const [consent, setConsent] = useState(false)
   const [idUploaded, setIdUploaded] = useState(false)
