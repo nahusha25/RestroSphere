@@ -75,7 +75,7 @@ export default function Login(props: { onSuccess: () => void }) {
           </p>
         )}
         <div className="mb-6 flex flex-col items-center gap-2">
-          <img src={asset("izensphere-stay-and-dine-logo.svg")} alt="Izensphere Stay and Dine" className="h-16 object-contain" />
+          <img src={asset("izensphere-stay-and-dine-logo.svg")} alt="RestroSphere" className="h-16 object-contain" />
           <span className="text-xs font-semibold tracking-[0.25em] text-[#C49A45] uppercase">
             A World of Flavours
           </span>
@@ -154,7 +154,7 @@ export default function Login(props: { onSuccess: () => void }) {
         {demoMode && (
         <div className="mt-4 rounded border border-dashed border-[#bec9bf] p-4">
           <p className="mb-3 rounded bg-[#fffbeb] px-3 py-2 text-center text-xs leading-relaxed text-[#92400e]">
-            {t("Izensphere Stay and Dine Demo Environment · A World of Flavours")}
+            {t("RestroSphere Demo Environment · A World of Flavours")}
           </p>
           <p className="mb-2 text-center text-xs text-[#6f7a71]">
             {t("Demo accounts - one tap to try each role")}
@@ -175,7 +175,7 @@ export default function Login(props: { onSuccess: () => void }) {
         )}
         {version && (
           <p className="mt-6 text-center text-[11px] text-[#6f7a71]">
-            Izensphere Stay and Dine v{version}
+            RestroSphere v{version}
           </p>
         )}
       </div>

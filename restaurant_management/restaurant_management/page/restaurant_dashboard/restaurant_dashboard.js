@@ -4,7 +4,7 @@
 frappe.pages['restaurant-dashboard'].on_page_load = function (wrapper) {
 	let page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __('Izen Bistro — Dashboard'),
+		title: __('RestroSphere — Dashboard'),
 		single_column: true
 	});
 
@@ -97,12 +97,12 @@ class RestaurantDashboard {
 				<!-- Brand Header -->
 				<header class="rm-dashboard-brand-header">
 					<div class="rm-brand-left">
-						<div class="rm-brand-logo-frame" title="Izen Bistro">
+						<div class="rm-brand-logo-frame" title="RestroSphere">
 							<span class="rm-monogram">IB</span>
 						</div>
 						<div class="rm-brand-meta">
 							<div class="rm-brand-title-row">
-								<h1 class="rm-brand-name" id="dash-restaurant-name">IZEN BISTRO</h1>
+								<h1 class="rm-brand-name" id="dash-restaurant-name">RESTROSPHERE</h1>
 								<span class="rm-live-badge">
 									<span class="rm-pulse-dot"></span>
 									${__("Live Operations")}
@@ -557,7 +557,7 @@ class RestaurantDashboard {
 	open_customer_registry_dialog() {
 		let me = this;
 		let d = new frappe.ui.Dialog({
-			title: __('Izen Bistro — Customer Registry'),
+			title: __('RestroSphere — Customer Registry'),
 			size: 'large',
 			fields: [
 				{
@@ -658,7 +658,7 @@ class RestaurantDashboard {
 
 	open_register_customer_dialog(callback) {
 		let d = new frappe.ui.Dialog({
-			title: __('Register New Customer — Izen Bistro'),
+			title: __('Register New Customer — RestroSphere'),
 			fields: [
 				{
 					fieldname: 'name',
@@ -863,7 +863,7 @@ class RestaurantDashboard {
 
 		// Restaurant Info
 		if (data.restaurant_info) {
-			$('#dash-restaurant-name').text(data.restaurant_info.name || 'IZEN BISTRO');
+			$('#dash-restaurant-name').text(data.restaurant_info.name || 'RESTROSPHERE');
 			if (data.restaurant_info.subtitle) {
 				$('#dash-restaurant-subtitle').text(data.restaurant_info.subtitle);
 			}

@@ -41,7 +41,7 @@ def process_bill_payment(bill_no=None, order_id=None, payment_method="Cash", pay
 @frappe.whitelist()
 def get_receipt(bill_no=None, order_id=None):
 	"""
-	Returns structured receipt data with clean Izen Bistro branded HTML.
+	Returns structured receipt data with clean RestroSphere branded HTML.
 	"""
 	ident = bill_no or order_id
 	return RestaurantStore.get_bill_receipt_data(ident)
@@ -50,7 +50,7 @@ def get_receipt(bill_no=None, order_id=None):
 @frappe.whitelist()
 def download_bill_pdf(bill_no=None, order_id=None):
 	"""
-	Serves downloadable PDF or standalone HTML tax invoice for Izen Bistro.
+	Serves downloadable PDF or standalone HTML tax invoice for RestroSphere.
 	"""
 	ident = bill_no or order_id
 	return RestaurantStore.download_bill_pdf(ident)

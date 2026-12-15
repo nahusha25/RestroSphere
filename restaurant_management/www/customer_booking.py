@@ -10,5 +10,5 @@ def get_context(context):
 	context.no_cache = 1
 	context.show_sidebar = False
 	context.full_width = True
-	context.title = "Customer Booking | Izen Stay & Dine · Izen Bistro"
+	context.title = "Customer Booking | RestroSphere · RestroSphere"
 	return context

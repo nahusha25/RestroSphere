@@ -22,7 +22,6 @@ import { Sheet } from "./ui/sheet"
 import { IdDocumentField } from "./IdDocumentField"
 import CheckInGuests, { type GuestOccupant } from "./CheckInGuests"
 import type { IdRead } from "./IdScan"
-import { SignaturePad } from "./SignaturePad"
 import DepositPanel, { type DepositState } from "./DepositPanel"
 import SecurityDepositPanel, { type SecurityDepositState } from "./SecurityDepositPanel"
 import RoomChangeDialog from "./RoomChangeDialog"
@@ -323,7 +322,6 @@ export default function CheckInDialog(props: {
   const [room, setRoom] = useState("")
   const [changeRoom, setChangeRoom] = useState(false)
   const [upgrade, setUpgrade] = useState(false)
-  const [signature, setSignature] = useState("")
   const [onPaper, setOnPaper] = useState(false)
   const [keyCount, setKeyCount] = useState(1)
   const [keyCards, setKeyCards] = useState("")
@@ -474,9 +472,7 @@ export default function CheckInDialog(props: {
         setChangeRoom(false)
         return
       case "registration_card":
-        if (signature) {
-          await run("izensphere_stay_and_dine.checkin.sign_registration_card", { signature })
-        } else if (onPaper) {
+        if (onPaper) {
           await run("izensphere_stay_and_dine.checkin.sign_registration_card", { on_paper: 1 })
         } else if (flow.grc.signed) {
           await run("izensphere_stay_and_dine.checkin.complete_checkin_step", { step: key, note: "Signed online" })
@@ -1008,15 +1004,6 @@ export default function CheckInDialog(props: {
               >
                 <Printer className="size-5" aria-hidden /> {t("Open the card to show or print")}
               </a>
-              {flow.grc.signed && !signature && (
-                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-                  {t("The guest already signed (online or earlier). Continue, or ask them to sign again below.")}
-                </p>
-              )}
-              <div>
-                <p className="mb-1 text-sm font-medium text-zinc-700">{t("Guest signs here")}</p>
-                <SignaturePad onChange={setSignature} />
-              </div>
               <label className="flex items-center gap-2 text-base">
                 <input
                   type="checkbox"

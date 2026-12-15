@@ -59,7 +59,7 @@ class BillingPayments {
 			<div class="billing-payments-wrapper">
 				<div class="billing-header">
 					<div class="brand-title-wrap">
-						<span class="brand-badge"><i class="fa fa-cutlery"></i> IZEN BISTRO</span>
+						<span class="brand-badge"><i class="fa fa-cutlery"></i> RESTROSPHERE</span>
 						<h2 class="billing-title"><i class="fa fa-credit-card text-primary"></i> ${__('Billing & Payments')}</h2>
 						<p class="billing-subtitle">${__('Manage guest bills, process payments, and record revenues from the centralized restaurant store.')}</p>
 					</div>
@@ -856,7 +856,7 @@ class BillingPayments {
 			<html>
 			<head>
 				<meta charset="utf-8">
-				<title>Izen_Bistro_Bill</title>
+				<title>RestroSphere_Bill</title>
 				<style>
 					body { font-family: 'Courier New', Courier, monospace; padding: 20px; margin: 0; background: #ffffff; }
 					@media print {

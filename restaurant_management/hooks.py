@@ -227,7 +227,7 @@ fixtures = [
 	{
 		"dt": "Desktop Icon",
 		"filters": [
-			["name", "in", ["Customer Booking", "Izen Bistro", "Restaurant Management", "Izen Stay & Dine"]]
+			["name", "in", ["Customer Booking", "RestroSphere", "Restaurant Management", "RestroSphere"]]
 		]
 	}
 ]

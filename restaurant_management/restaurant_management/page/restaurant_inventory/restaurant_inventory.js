@@ -54,7 +54,7 @@ class RestaurantInventoryView {
 							<i class="fa fa-cubes"></i>
 						</div>
 						<div class="ri-brand-text">
-							<h2><span>IZEN BISTRO</span> • ${__("Inventory & Warehouse")}</h2>
+							<h2><span>RESTROSPHERE</span> • ${__("Inventory & Warehouse")}</h2>
 							<p>${__("Centralized stock control, multi-location storage, purchase receipts & batch tracking")}</p>
 						</div>
 					</div>
@@ -166,7 +166,7 @@ class RestaurantInventoryView {
 				<main class="ri-tab-content-area" id="ri-tab-content">
 					<div class="ri-loading text-center p-5">
 						<i class="fa fa-spinner fa-spin fa-2x text-muted"></i>
-						<p class="text-muted mt-2">${__("Loading Izen Bistro inventory...")}</p>
+						<p class="text-muted mt-2">${__("Loading RestroSphere inventory...")}</p>
 					</div>
 				</main>
 			</div>

@@ -716,7 +716,7 @@ function AiAssistantCard({
             {t("Never send guest contact details to the AI provider")}
             <span className="mt-0.5 block text-xs font-normal text-zinc-400">
               {t(
-                "When off, phone and ID numbers in tool results are shortened to the last four digits before they leave Izensphere Stay and Dine.",
+                "When off, phone and ID numbers in tool results are shortened to the last four digits before they leave RestroSphere.",
               )}
             </span>
           </span>

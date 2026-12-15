@@ -8,7 +8,7 @@ from restaurant_management.restaurant_management.services.restaurant_store impor
 @frappe.whitelist()
 def get_reports_data(period="today", from_date=None, to_date=None):
 	"""
-	Returns comprehensive analytical and operational reports for Izen Bistro.
+	Returns comprehensive analytical and operational reports for RestroSphere.
 	Single source of truth: reads actual orders, bills, payments, menu items,
 	customers, and tables directly from RestaurantStore.
 	"""

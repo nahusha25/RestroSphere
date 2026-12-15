@@ -585,7 +585,7 @@ DEFAULT_DATA = {
 	},
 	"bills": [],
 	"restaurant_info": {
-		"name": "IZEN BISTRO",
+		"name": "RESTROSPHERE",
 		"tagline": "",
 		"address": "2nd Floor, 779, 4th Cross, 11th Block,\nPapreddy Palya, 2nd Stage, Nagarbhavi,\nBengaluru, Karnataka - 560072",
 		"address_lines": [
@@ -1229,7 +1229,7 @@ class RestaurantStore:
 	}
 
 	DEFAULT_RESTAURANT_INFO = {
-		"name": "IZEN BISTRO",
+		"name": "RESTROSPHERE",
 		"tagline": "",
 		"address": "2nd Floor, 779, 4th Cross, 11th Block,\nPapreddy Palya, 2nd Stage, Nagarbhavi,\nBengaluru, Karnataka - 560072",
 		"address_lines": [
@@ -1323,8 +1323,8 @@ class RestaurantStore:
 			data["restaurant_info"] = info
 			cls.save_data(data)
 		else:
-			if not info.get("name") or info.get("name") != "IZEN BISTRO":
-				info["name"] = "IZEN BISTRO"
+			if not info.get("name") or info.get("name") != "RESTROSPHERE":
+				info["name"] = "RESTROSPHERE"
 			if not info.get("address"):
 				info["address"] = cls.DEFAULT_RESTAURANT_INFO["address"]
 			if not info.get("address_lines"):
@@ -1424,7 +1424,7 @@ class RestaurantStore:
 
 		# Harmonize restaurant_info branding
 		rest_info = data.get("restaurant_info")
-		if not rest_info or not isinstance(rest_info, dict) or rest_info.get("name") != "IZEN BISTRO":
+		if not rest_info or not isinstance(rest_info, dict) or rest_info.get("name") != "RESTROSPHERE":
 			data["restaurant_info"] = copy.deepcopy(cls.DEFAULT_RESTAURANT_INFO)
 			needs_save = True
 
@@ -1924,7 +1924,7 @@ class RestaurantStore:
 		rest_info = cls.get_restaurant_info() or {}
 		receipt_data = {
 			"restaurant": rest_info,
-			"restaurant_name": rest_info.get("name", "IZEN BISTRO"),
+			"restaurant_name": rest_info.get("name", "RESTROSPHERE"),
 			"address": rest_info.get("address", "Nagarbhavi, Bengaluru"),
 			"gstin": rest_info.get("gstin", ""),
 			"phone": rest_info.get("phone", ""),
@@ -1980,7 +1980,7 @@ class RestaurantStore:
 		Guarantees consistent branding across Bill preview, Print, and PDF download.
 		"""
 		rest = receipt.get("restaurant") or cls.get_restaurant_info()
-		name = rest.get("name") or "IZEN BISTRO"
+		name = rest.get("name") or "RESTROSPHERE"
 		tagline = rest.get("tagline") or ""
 		address = rest.get("address") or ""
 		address_lines = rest.get("address_lines") or ([line.strip() for line in address.split("\n") if line.strip()] if address else [])
@@ -2862,7 +2862,7 @@ class RestaurantStore:
 	@classmethod
 	def post_room_service_order_to_folio(cls, order):
 		"""
-		Posts delivered room service food charge to the guest's Folio in Izensphere Stay & Dine.
+		Posts delivered room service food charge to the guest's Folio in RestroSphere.
 		Enforces:
 		- 100% Idempotency: exact order_id in ({order_id}) prevents double charges on retry.
 		- Checks room charges permission on stay (assert_room_charges_allowed).
@@ -4339,8 +4339,22 @@ class RestaurantStore:
 		}
 		batches.append(new_batch)
 
-		# Append new items to order items
-		target_order.setdefault("items", []).extend(new_order_items)
+		# Merge new items into order items by (item_id, notes) so quantities aggregate properly
+		existing_items = target_order.setdefault("items", [])
+		for new_it in new_order_items:
+			matched = next(
+				(
+					ex for ex in existing_items
+					if ex.get("item_id") == new_it.get("item_id")
+					and (ex.get("notes") or "") == (new_it.get("notes") or "")
+				),
+				None,
+			)
+			if matched:
+				matched["qty"] = int(matched.get("qty", 1)) + int(new_it.get("qty", 1))
+				matched["amount"] = int(matched.get("amount", 0)) + int(new_it.get("amount", 0))
+			else:
+				existing_items.append(new_it)
 
 		# Recalculate totals across all items
 		subtotal = sum(int(it.get("amount", it.get("qty", 1) * it.get("price", 0))) for it in target_order["items"])
@@ -4550,6 +4564,29 @@ class RestaurantStore:
 			# Safe inventory reversal
 			cls._reverse_inventory_for_order(data, order)
 			order["cancellation_reason"] = reason or "Cancelled by user"
+			order["items"] = []
+			for b in order.get("batches", []):
+				b["status"] = "Cancelled"
+			order["subtotal"] = 0
+			order["tax"] = 0
+			order["cgst"] = 0
+			order["sgst"] = 0
+			order["total"] = 0
+			order["formatted_total"] = "₹0"
+			order["formatted_amount"] = "₹0"
+			bill = next((b for b in data.get("bills", []) if b.get("order_id") == order_id), None)
+			if bill and bill.get("payment_status") != "Paid":
+				bill["items"] = []
+				bill["subtotal"] = 0
+				bill["formatted_subtotal"] = "₹0"
+				bill["cgst"] = 0
+				bill["sgst"] = 0
+				bill["tax"] = 0
+				bill["total"] = 0
+				bill["grand_total"] = 0
+				bill["formatted_total"] = "₹0"
+				bill["formatted_amount"] = "₹0"
+				bill["status"] = "Cancelled"
 			if table and table.get("order_id") == order_id:
 				cls.release_table(table_no)
 				data = cls.get_data()
@@ -4903,6 +4940,7 @@ class RestaurantStore:
 			target_order["sgst"] = new_sgst
 			target_order["total"] = new_total
 			target_order["formatted_total"] = f"₹{new_total:,.2f}".rstrip("0").rstrip(".") if new_total % 1 else f"₹{int(new_total):,}"
+			target_order["formatted_amount"] = target_order["formatted_total"]
 
 			bill = next((b for b in data.get("bills", []) if b.get("order_id") == target_order.get("order_id")), None)
 			if bill and bill.get("payment_status") != "Paid":
@@ -4925,7 +4963,9 @@ class RestaurantStore:
 				bill["sgst"] = new_sgst
 				bill["tax"] = new_tax
 				bill["total"] = new_total
+				bill["grand_total"] = new_total
 				bill["formatted_total"] = target_order["formatted_total"]
+				bill["formatted_amount"] = target_order["formatted_total"]
 				if not target_order["items"]:
 					bill["status"] = "Cancelled"
 
@@ -4933,6 +4973,8 @@ class RestaurantStore:
 		table = next((t for t in data.get("tables", []) if t.get("order_id") == target_order.get("order_id")), None)
 		if table:
 			table["order_status"] = target_order["status"]
+			if new_status == "Cancelled":
+				table["order_amount"] = target_order.get("formatted_amount", "₹0")
 			is_room_slot = table.get("area") == "Room Service" or str(table.get("table_no", "")).startswith("Room")
 			if is_room_slot and new_status in ["Served", "Delivered", "Cancelled"]:
 				table["status"] = "Available"
@@ -6835,7 +6877,7 @@ class RestaurantStore:
 	@classmethod
 	def get_reports_analytics(cls, period="today", from_date=None, to_date=None):
 		"""
-		Generates comprehensive analytical and operational reports for Izen Bistro.
+		Generates comprehensive analytical and operational reports for RestroSphere.
 		Single source of truth: reads actual orders, bills, payments, menu items,
 		customers, and tables from the shared RestaurantStore.
 
@@ -7735,7 +7777,7 @@ def api_get_table_menu(table_no, visit_code=None, property=None):
 				"bill_request": None,
 			},
 			"restaurant": {
-				"name": restaurant_info.get("name", "Izen Bistro"),
+				"name": restaurant_info.get("name", "RestroSphere"),
 				"tagline": restaurant_info.get("tagline", "Nagarbhavi, Bengaluru"),
 			},
 			"menu_items": menu_items,
@@ -7787,7 +7829,7 @@ def api_get_table_menu(table_no, visit_code=None, property=None):
 			"bill_request": target.get("bill_request") if is_verified else None,
 		},
 		"restaurant": {
-			"name": restaurant_info.get("name", "Izen Bistro"),
+			"name": restaurant_info.get("name", "RestroSphere"),
 			"tagline": restaurant_info.get("tagline", "Nagarbhavi, Bengaluru"),
 		},
 		"menu_items": menu_items,

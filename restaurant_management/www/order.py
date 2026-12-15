@@ -103,11 +103,11 @@ def get_context(context):
 	rest_info = RestaurantStore.get_restaurant_info()
 
 	if room_entry_mode:
-		context.title = "In-Room Dining | Izen Bistro"
+		context.title = "In-Room Dining | RestroSphere"
 	elif is_room_service:
-		context.title = f"In-Room Dining • Room {room_number} | Izen Bistro"
+		context.title = f"In-Room Dining • Room {room_number} | RestroSphere"
 	else:
-		context.title = f"Dine-in Menu • Table {table_no} | Izen Bistro"
+		context.title = f"Dine-in Menu • Table {table_no} | RestroSphere"
 
 	context.table_no = table_no
 	context.table_area = table_area

@@ -2832,7 +2832,7 @@ class FloorManagement {
 				` : `
 					<div class="receipt-printable-container" style="max-width: 360px; margin: 0 auto; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 1.25rem; font-family: monospace; font-size: 0.85rem; color: #0f172a;">
 						<div style="text-align: center; border-bottom: 1px dashed #cbd5e1; padding-bottom: 0.75rem; margin-bottom: 0.75rem;">
-							<div style="font-size: 1.15rem; font-weight: 800; letter-spacing: 0.05em;">${b.restaurant_name || (b.restaurant && b.restaurant.name) || 'IZEN BISTRO'}</div>
+							<div style="font-size: 1.15rem; font-weight: 800; letter-spacing: 0.05em;">${b.restaurant_name || (b.restaurant && b.restaurant.name) || 'RESTROSPHERE'}</div>
 							<div style="font-size: 0.75rem; color: #64748b;">${b.address || (b.restaurant && b.restaurant.address) || ''}</div>
 							<div style="font-size: 0.75rem; color: #64748b;">GSTIN: ${b.gstin || (b.restaurant && b.restaurant.gstin) || ''} &bull; Ph: ${b.phone || (b.restaurant && b.restaurant.phone) || ''}</div>
 						</div>
@@ -2943,7 +2943,7 @@ class FloorManagement {
 								<!DOCTYPE html>
 								<html>
 								<head>
-									<title>Table ${table_no} Stand Card - Izen Bistro</title>
+									<title>Table ${table_no} Stand Card - RestroSphere</title>
 									<style>
 										@page { size: auto; margin: 15mm; }
 										* { box-sizing: border-box; }
@@ -2994,7 +2994,7 @@ class FloorManagement {
 						<div class="qr-stand-card" style="border: 2px solid #0f172a; border-radius: 16px; padding: 24px; max-width: 380px; margin: 0 auto; background: #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,0.06); box-sizing: border-box;">
 							<div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px;">
 								<div style="width: 32px; height: 32px; border-radius: 8px; background: #0f172a; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-family: Georgia, serif; font-size: 14px;">IB</div>
-								<span class="qr-header-brand" style="font-size: 18px; font-weight: 800; color: #0f172a; letter-spacing: 1px;">IZEN BISTRO</span>
+								<span class="qr-header-brand" style="font-size: 18px; font-weight: 800; color: #0f172a; letter-spacing: 1px;">RESTROSPHERE</span>
 							</div>
 							<div style="font-size: 11px; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Nagarbhavi, Bengaluru</div>
 

@@ -4,7 +4,7 @@
 frappe.pages['restaurant-customers'].on_page_load = function (wrapper) {
 	let page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __('Customers — Izen Bistro'),
+		title: __('Customers — RestroSphere'),
 		single_column: true
 	});
 
@@ -59,7 +59,7 @@ class RestaurantCustomersPage {
 						</div>
 						<div class="rc-brand-meta">
 							<div class="rc-brand-title-row">
-								<h1 class="rc-brand-name">IZEN BISTRO</h1>
+								<h1 class="rc-brand-name">RESTROSPHERE</h1>
 								<span class="rc-badge-pill">
 									<i class="fa fa-users"></i> ${__("Customer Directory")}
 								</span>
@@ -362,7 +362,7 @@ class RestaurantCustomersPage {
 	open_register_dialog() {
 		let me = this;
 		let d = new frappe.ui.Dialog({
-			title: __('Register New Guest — Izen Bistro'),
+			title: __('Register New Guest — RestroSphere'),
 			fields: [
 				{
 					fieldname: 'name',

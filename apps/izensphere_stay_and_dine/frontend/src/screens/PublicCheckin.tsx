@@ -4,7 +4,6 @@ import { CalendarDays, Check, Clock, Home } from "lucide-react"
 import { Link, useParams } from "react-router-dom"
 import { call } from "../lib/api"
 import { Button } from "../components/ui/button"
-import { SignaturePad } from "../components/SignaturePad"
 import { IdDocumentField } from "../components/IdDocumentField"
 import { GuestLaundryCard } from "./laundry/GuestLaundryCard"
 import { adoptUiLocale } from "../lib/money"
@@ -199,7 +198,7 @@ export default function PublicCheckin() {
     setError(null)
     try {
       await call("izensphere_stay_and_dine.public_api.precheckin_submit", {
-        token, ...form, signature, consent: consent ? 1 : 0,
+        token, ...form, consent: consent ? 1 : 0,
         address_image: addrImage || "",
         occupants: JSON.stringify(
           others.filter((o) => o.full_name.trim()).map((o) => ({
@@ -484,7 +483,7 @@ export default function PublicCheckin() {
 
             <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
               <span className="mb-1.5 block text-sm font-medium text-zinc-600">
-                {t("Registration card - your signature")}
+                {t("Registration card")}
               </span>
               {/* One instrument, widened - not a second checkbox. The notice
                   has to cover the ID photo before it's collected, but adding
@@ -493,7 +492,6 @@ export default function PublicCheckin() {
               <p className="mb-2 text-xs text-zinc-500">
                 {t("I confirm the details above are correct, agree to the hotel's registration terms and house rules, and consent to the hotel holding a copy of my ID for this stay.")}
               </p>
-              <SignaturePad onChange={setSignature} />
               <label className="mt-2 flex items-start gap-2 text-xs text-zinc-600">
                 <input
                   type="checkbox"
@@ -515,13 +513,13 @@ export default function PublicCheckin() {
             )}
             <Button
               className="w-full justify-center py-2.5 text-base"
-              disabled={busy || !form.id_number || !signature || !consent}
+              disabled={busy || !form.id_number || !consent}
               onClick={submit}
             >
-              {busy ? t("Saving…") : t("Sign & complete check-in")}
+              {busy ? t("Saving…") : t("Complete check-in")}
             </Button>
             <p className="text-center text-xs text-zinc-400">
-              {t("Your details and signature form the guest register required by law.")}
+              {t("Your details form the guest register required by law.")}
             </p>
           </div>
         )}

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* Izensphere Stay and Dine brand: Navy Blue (#142B49), Gold (#C49A45), modern elegant neutrals */
+  /* RestroSphere brand: Navy Blue (#142B49), Gold (#C49A45), modern elegant neutrals */
   --color-brand-50: #f0f4f9;
   --color-brand-100: #dce6f2;
   --color-brand-600: #142B49;

@@ -4,7 +4,7 @@
 frappe.pages['restaurant-reports'].on_page_load = function (wrapper) {
 	let page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __('Reports & Analytics — Izen Bistro'),
+		title: __('Reports & Analytics — RestroSphere'),
 		single_column: true
 	});
 
@@ -64,12 +64,12 @@ class RestaurantReportsPage {
 				<!-- Brand Header -->
 				<header class="rr-brand-header">
 					<div class="rr-brand-left">
-						<div class="rr-brand-logo-frame" title="Izen Bistro">
+						<div class="rr-brand-logo-frame" title="RestroSphere">
 							<span class="rr-monogram">IB</span>
 						</div>
 						<div class="rr-brand-meta">
 							<div class="rr-brand-title-row">
-								<h1 class="rr-brand-name" id="rr-brand-name">IZEN BISTRO</h1>
+								<h1 class="rr-brand-name" id="rr-brand-name">RESTROSPHERE</h1>
 								<span class="rr-badge-pill">
 									<i class="fa fa-line-chart"></i> ${__("Reports & Analytics")}
 								</span>
@@ -625,7 +625,7 @@ class RestaurantReportsPage {
 		const d = this.data;
 
 		// 1. Header & Period Info
-		this.container.find('#rr-brand-name').text(d.restaurant_info.name || 'IZEN BISTRO');
+		this.container.find('#rr-brand-name').text(d.restaurant_info.name || 'RESTROSPHERE');
 		const loc = d.restaurant_info.address_lines ? d.restaurant_info.address_lines.slice(1).join(', ') : 'Nagarbhavi, Bengaluru, Karnataka';
 		this.container.find('#rr-brand-location').text(loc);
 		this.container.find('#rr-active-period-label').text(d.period_label || 'Today');
@@ -923,7 +923,7 @@ class RestaurantReportsPage {
 		let csvRows = [];
 
 		// Header
-		csvRows.push([`"IZEN BISTRO - FINANCIAL & OPERATIONAL REPORT"`]);
+		csvRows.push([`"RESTROSPHERE - FINANCIAL & OPERATIONAL REPORT"`]);
 		csvRows.push([`"Address: ${d.restaurant_info.address.replace(/\n/g, ', ')}"`]);
 		csvRows.push([`"Generated At: ${frappe.datetime.now_datetime()}"`]);
 		csvRows.push([`"Report Period: ${d.period_label} (${d.start_date} to ${d.end_date})"`]);
@@ -997,7 +997,7 @@ class RestaurantReportsPage {
 		const url = URL.createObjectURL(blob);
 		const link = document.createElement("a");
 		link.setAttribute("href", url);
-		link.setAttribute("download", `Izen_Bistro_Report_${d.period}_${d.end_date}.csv`);
+		link.setAttribute("download", `RestroSphere_Report_${d.period}_${d.end_date}.csv`);
 		document.body.appendChild(link);
 		link.click();
 		document.body.removeChild(link);

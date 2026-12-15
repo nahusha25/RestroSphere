@@ -17,7 +17,7 @@ def get_context(context):
 	context.no_cache = 1
 	context.show_sidebar = False
 	context.full_width = True
-	context.title = "Book a table | Izen Bistro"
+	context.title = "Book a table | RestroSphere"
 
 	rest_info = RestaurantStore.get_restaurant_info()
 	rules = ReservationService.get_operating_rules()
