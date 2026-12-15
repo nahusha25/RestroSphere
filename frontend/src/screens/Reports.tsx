@@ -549,7 +549,7 @@ export default function Reports({ initialTab = "saved" }: { initialTab?: Tab }) 
         <div>
           <div className="mb-3 flex items-center justify-between">
             <p className="text-sm text-zinc-500">
-              {t("Build a report, save it, run it again, or have Izensphere Stay and Dine email it on a schedule.")}
+              {t("Build a report, save it, run it again, or have RestroSphere email it on a schedule.")}
             </p>
             <Button
               onClick={() => {

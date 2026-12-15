@@ -1,4 +1,4 @@
-/*  The Izensphere Stay and Dine app suite.
+/*  The RestroSphere app suite.
     Standardized Phase 1 Navigation Architecture.
     Organized into 10 core business operations:
     1. Dashboard
@@ -253,7 +253,7 @@ export const APPS: AppDef[] = [
     items: [
       { href: "/desk/restaurant-floor-management", label: "Restaurant POS Terminal", icon: UtensilsCrossed,
         keywords: ["POS", "Dine-in", "Takeaway", "Room service order", "Table billing"] },
-      { href: "/desk/restaurant-order-management", label: "Restaurant Orders (Izen Bistro)", icon: TrendingUp,
+      { href: "/desk/restaurant-order-management", label: "Restaurant Orders (RestroSphere)", icon: TrendingUp,
         keywords: ["POS dashboard", "F&B sales", "Covers", "Daily sales"] },
       { to: "/outlets", label: "Dining Outlets", icon: Store,
         keywords: ["Outlets", "Restaurants", "Bars", "Cafes", "Dining rooms"] },

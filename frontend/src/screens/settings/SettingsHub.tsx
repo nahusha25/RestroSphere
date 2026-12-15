@@ -86,7 +86,7 @@ const CUSTOM_PAGES: CustomPage[] = [
     description: "Who can sign in, what each person can do and which properties they reach.",
     keywords: "users people invite roles permissions deactivate cashier pin reset team employees matrix rights" },
   { id: "modules", title: "Modules", group: "access", icon: ToggleRight,
-    description: "Switch off the parts of Izensphere Stay and Dine this property doesn't run.",
+    description: "Switch off the parts of RestroSphere this property doesn't run.",
     keywords: "apps enable disable switch off restaurant banquets events housekeeping" },
   { id: "payments", title: "Payments", group: "integrations", icon: CreditCard,
     description: "The payment-link gateway for advances and folio settlement.",

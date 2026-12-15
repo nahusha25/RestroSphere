@@ -49,7 +49,7 @@ const STATUS_TONE: Record<string, "green" | "sky" | "zinc" | "amber" | "rose"> =
 }
 
 /** A stay the agent touched, with the desk's own actions on it. Every button
- *  opens the same sheet or endpoint the rest of Izensphere Stay and Dine uses, as this user. */
+ *  opens the same sheet or endpoint the rest of RestroSphere uses, as this user. */
 function StayCard({ reservation }: { reservation: string }) {
   const { t } = useT()
   const navigate = useNavigate()

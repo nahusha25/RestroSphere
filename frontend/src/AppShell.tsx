@@ -221,16 +221,16 @@ export default function AppShell() {
   const [property, setProperty] = useState(getCurrentProperty())
   const [demoMode, setDemoMode] = useState(false)
   const [build, setBuild] = useState<string | null>(null)
-  // co-branding: the hotel's name and logo on top, Izensphere Stay and Dine kept beneath
+  // co-branding: the hotel's name and logo on top, RestroSphere kept beneath
   const [brand, setBrand] = useState<{ name: string | null; logo: string | null }>({ name: null, logo: null })
 
   useEffect(() => {
     getSiteInfo().then((info) => {
       setBuild(versionLabel(info))
-      setBrand({ name: info.brand_name ?? "Izensphere Stay and Dine", logo: info.brand_logo ?? asset("izensphere-stay-and-dine-logo.svg") })
+      setBrand({ name: info.brand_name ?? "RestroSphere", logo: info.brand_logo ?? asset("izensphere-stay-and-dine-logo.svg") })
       document.title = info.brand_name
         ? `${info.brand_name} · A World of Flavours`
-        : "Izensphere Stay and Dine · A World of Flavours"
+        : "RestroSphere · A World of Flavours"
     })
   }, [])
 
@@ -397,7 +397,7 @@ export default function AppShell() {
       <NotificationHost />
       {demoMode && !kiosk && (
         <div className="bg-amber-500 px-4 py-1.5 text-center text-xs font-medium text-amber-950">
-          {t("Izensphere Stay and Dine Demo Environment · A World of Flavours")}
+          {t("RestroSphere Demo Environment · A World of Flavours")}
         </div>
       )}
       {!kiosk && !demoMode && <UpdateNag />}
@@ -411,10 +411,10 @@ export default function AppShell() {
           aria-label={t("Home")}
           className="mb-4 flex items-center gap-2.5 rounded-lg px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
         >
-          <img src={brand.logo || asset("izensphere-stay-and-dine-mark.svg")} alt="Izensphere Stay and Dine" className="size-8 object-contain" aria-hidden />
+          <img src={brand.logo || asset("izensphere-stay-and-dine-mark.svg")} alt="RestroSphere" className="size-8 object-contain" aria-hidden />
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-sm font-bold text-[#142B49]">
-              {brand.name && brand.name !== "POS Restaurant" ? brand.name : "Izensphere Stay and Dine"}
+              {brand.name && brand.name !== "POS Restaurant" ? brand.name : "RestroSphere"}
             </span>
             <span className="block text-[9px] font-bold tracking-[0.2em] text-[#C49A45] uppercase">
               A World of Flavours
@@ -486,9 +486,9 @@ export default function AppShell() {
         {build ? (
           <p
             className="px-2.5 pt-2 text-[11px] text-zinc-400"
-            title={t("The Izensphere Stay and Dine version this site is running")}
+            title={t("The RestroSphere version this site is running")}
           >
-            Izensphere Stay and Dine v{build}
+            RestroSphere v{build}
           </p>
         ) : null}
       </aside>

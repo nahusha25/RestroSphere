@@ -277,7 +277,7 @@ export function ActivityTab({ property }: { property: string }) {
         </select>
         <p className="text-xs text-zinc-400">
           {kind === "signins"
-            ? t("Who signed in to and out of Izensphere Stay and Dine, newest first.")
+            ? t("Who signed in to and out of RestroSphere, newest first.")
             : t("Every action on the property, newest first - who did it and what changed.")}
         </p>
       </div>
@@ -500,7 +500,7 @@ export function ConnectTab({ property }: { property: string }) {
             <CardTitle>{translate("AI Provider")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-zinc-600">{translate("AI provider connections are turned off on this site. On your own Izensphere Stay and Dine, every staff member can connect an AI provider and act within their role.")}</p>
+            <p className="text-sm text-zinc-600">{translate("AI provider connections are turned off on this site. On your own RestroSphere, every staff member can connect an AI provider and act within their role.")}</p>
           </CardContent>
         </Card>
       </div>
@@ -563,7 +563,7 @@ export function ConnectTab({ property }: { property: string }) {
           {info && info.active_grants > 0 && !info.last_mcp && (
             <p className="text-xs text-green-700">{translate("An AI provider is authorised for this property. Enable its connector in your AI chat, then ask about the hotel.")}</p>
           )}
-          <p className="text-sm text-zinc-600">{translate("Connect ChatGPT, Claude or another MCP-compatible AI provider using this hotel's MCP URL and OAuth. Sign in to Izensphere Stay and Dine, select the property and allow access. The Claude shortcut opens with the MCP URL filled in.")}</p>
+          <p className="text-sm text-zinc-600">{translate("Connect ChatGPT, Claude or another MCP-compatible AI provider using this hotel's MCP URL and OAuth. Sign in to RestroSphere, select the property and allow access. The Claude shortcut opens with the MCP URL filled in.")}</p>
           <p className="text-sm text-zinc-600">{translate("Enable the connector in your AI chat and say things like \"occupancy this week\" or \"book a Deluxe for Friday\".")}</p>
           {info && (
             <>
