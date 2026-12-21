@@ -11,15 +11,15 @@ app_license = "mit"
 # required_apps = []
 
 # Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "restaurant_management",
-# 		"logo": "/assets/restaurant_management/logo.png",
-# 		"title": "Restaurant Management",
-# 		"route": "/restaurant_management",
-# 		"has_permission": "restaurant_management.api.permission.has_app_permission"
-# 	}
-# ]
+add_to_apps_screen = [
+	{
+		"name": "restaurant_management",
+		"logo": "/assets/restaurant_management/logo.jpg",
+		"title": "Restaurant Management",
+		"route": "/restaurant_management",
+		"has_permission": "restaurant_management.api.permission.has_app_permission"
+	}
+]
 
 # Includes in <head>
 # ------------------

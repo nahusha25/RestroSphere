@@ -35,7 +35,7 @@ frappe.pages['restaurant-floor-management'].on_page_load = function (wrapper) {
 		frappe.call({
 			method: 'restaurant_management.restaurant_management.services.restaurant_store.api_get_customer_base_url',
 			callback: function (r) {
-				let currentUrl = r.message || 'http://192.168.0.7:8001';
+				let currentUrl = r.message || window.location.origin;
 				frappe.prompt(
 					[
 						{
@@ -3033,7 +3033,7 @@ class FloorManagement {
 						<div class="no-print" style="margin-top: 14px; font-size: 11px; color: #64748b; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; max-width: 380px; margin-left: auto; margin-right: auto;">
 							<div style="display: flex; align-items: center; gap: 6px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
 								<i class="fa fa-wifi" style="color: #2563eb;"></i>
-								<span>Customer Base URL: <strong class="customer-base-url-text" style="color: #0f172a;">${qrData.customer_base_url || 'http://192.168.0.7:8001'}</strong></span>
+								<span>Customer Base URL: <strong class="customer-base-url-text" style="color: #0f172a;">${qrData.customer_base_url || window.location.origin}</strong></span>
 							</div>
 							<button type="button" class="btn btn-default btn-xs btn-config-base-url-modal" style="font-weight: 600; padding: 2px 8px; margin-left: 8px; flex-shrink: 0;">
 								<i class="fa fa-pencil"></i> ${__('Edit')}
@@ -3051,7 +3051,7 @@ class FloorManagement {
 								fieldname: 'customer_base_url',
 								fieldtype: 'Data',
 								label: __('Customer Base URL (Wi-Fi / Host URL)'),
-								default: qrData.customer_base_url || 'http://192.168.0.7:8001',
+								default: qrData.customer_base_url || window.location.origin,
 								description: __('Base URL encoded in table QR stands and printed links (e.g. http://192.168.0.7:8001)'),
 								reqd: 1
 							}

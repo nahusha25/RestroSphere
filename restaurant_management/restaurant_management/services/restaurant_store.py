@@ -1242,7 +1242,7 @@ class RestaurantStore:
 		"gstin": "",
 		"fssai": "",
 		"website": "",
-		"customer_base_url": "http://192.168.0.7:8001",
+		"customer_base_url": "",
 	}
 
 	@classmethod
@@ -1295,7 +1295,7 @@ class RestaurantStore:
 		"""
 		cleaned_url = (base_url or "").strip().rstrip("/")
 		if not cleaned_url:
-			cleaned_url = "http://192.168.0.7:8001"
+			cleaned_url = frappe.utils.get_url().rstrip("/")
 
 		cls.update_restaurant_info(customer_base_url=cleaned_url)
 		data = cls.get_data()
