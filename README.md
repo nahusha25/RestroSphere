@@ -1,10 +1,10 @@
-# Izen Bistro & Izensphere Stay & Dine
+# RestroSphere & Izensphere Stay & Dine
 
-Integrated Frappe v16 hospitality platform combining **Izen Bistro** (`restaurant_management`, repository root) and **Izensphere Stay & Dine** (`apps/izensphere_stay_and_dine/`, hotel PMS).
+Integrated Frappe v16 hospitality platform combining **RestroSphere** (`restaurant_management`, repository root) and **Izensphere Stay & Dine** (`apps/izensphere_stay_and_dine/`, hotel PMS).
 
 ## Repository Layout
 
-- **`restaurant_management/`** (root package) — Izen Bistro floor & table management, table reservations (`/book`), table QR & room-service ordering (`/order`), Kitchen Display System (KDS), menu & recipes, and warehouse/kitchen inventory.
+- **`restaurant_management/`** (root package) — RestroSphere floor & table management, table reservations (`/book`), table QR & room-service ordering (`/order`), Kitchen Display System (KDS), menu & recipes, billing & payments, customer management, reports, and warehouse/kitchen inventory.
 - **`apps/izensphere_stay_and_dine/`** — Izensphere Stay & Dine Hotel PMS (multi-property rooms, rates, reservations, pre-check-in, housekeeping, folios, GST billing, reports, and React SPA frontend).
 
 ## Key Routes
@@ -13,27 +13,33 @@ Integrated Frappe v16 hospitality platform combining **Izen Bistro** (`restauran
 |---|---|
 | Unified Customer Booking Portal | `/customer-booking` |
 | Hotel Room Booking (`Izensphere Stay & Dine`) | `/hotel-book` → `/izensphere-stay-and-dine/book` |
-| Bistro Table Reservation (`Izen Bistro`) | `/book` |
+| Restaurant Table Reservation (`RestroSphere`) | `/book` |
 | In-Room Dining (Enter Room No) | `/order?mode=room` (or `/order?room=<room_no>&token=<token>`) |
-| Bistro Table QR Ordering | `/order?table=T-03` |
+| Table QR Ordering | `/order?table=T-03` |
 | Hotel Staff Dashboard | `/izensphere-stay-and-dine` |
-| Bistro Floor & Tables | `/desk/restaurant-floor-management` |
-| Bistro Kitchen Display (KDS) | `/desk/restaurant-kitchen-display` |
-| Bistro Inventory & Warehouse | `/desk/restaurant-inventory` |
+| RestroSphere Dashboard | `/desk/restaurant-dashboard` |
+| Floor & Tables | `/desk/restaurant-floor-management` |
+| Kitchen Display (KDS) | `/desk/restaurant-kitchen-display` |
+| Menu Management | `/desk/restaurant-menu-management` |
+| Order Management | `/desk/restaurant-order-management` |
+| Billing & Payments | `/desk/restaurant-billing-payments` |
+| Inventory & Warehouse | `/desk/restaurant-inventory` |
+| Customers | `/desk/restaurant-customers` |
+| Reports | `/desk/restaurant-reports` |
 
 ## Integration Highlights
 
 - **Unified Booking & Sync:** `/customer-booking` offers room booking, table reservation, and in-room dining entry. Hotel bookings sync to Reception (`Reservations`, `Reservation Calendar`, `Today's Overview`) via Socket.IO with `sync_pulse` fallback polling.
-- **Room Service → Bistro KDS → Hotel Folio:** Room-service orders (from Reception or `/order?mode=room` / room QR) are scoped to the exact property, room, and active stay, routed to the live Bistro KDS, deduct recipe ingredients from Bistro kitchen stock upon preparation, and post charges idempotently to the guest's hotel folio upon delivery.
-- **Staff Check-in & Permissions:** Staff can confirm pending-advance bookings and check guests in directly from the Reservation drawer (`Confirm booking` / `Confirm & Check in`), and hotel staff roles have access to Bistro Floor, KDS, Menu, Orders, and Inventory pages.
+- **Room Service → KDS → Hotel Folio:** Room-service orders (from Reception or `/order?mode=room` / room QR) are scoped to the exact property, room, and active stay, routed to the live RestroSphere KDS, deduct recipe ingredients from kitchen stock upon preparation, and post charges idempotently to the guest's hotel folio upon delivery.
+- **Staff Check-in & Permissions:** Staff can confirm pending-advance bookings and check guests in directly from the Reservation drawer (`Confirm booking` / `Confirm & Check in`), and hotel staff roles have access to RestroSphere Floor, KDS, Menu, Orders, and Inventory pages.
 
 ## Installation
 
-### 1. Install Izen Bistro (`restaurant_management`)
+### 1. Install RestroSphere (`restaurant_management`)
 
 ```bash
 cd $PATH_TO_YOUR_BENCH
-bench get-app https://github.com/nahusha25/Izen-Bistro.git --branch version-16
+bench get-app https://github.com/nahusha25/RestroSphere.git --branch version-16
 bench --site <your-site> install-app restaurant_management
 ```
 
