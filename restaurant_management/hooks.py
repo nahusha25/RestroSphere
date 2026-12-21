@@ -16,8 +16,7 @@ add_to_apps_screen = [
 		"name": "restaurant_management",
 		"logo": "/assets/restaurant_management/logo.jpg",
 		"title": "Restaurant Management",
-		"route": "/restaurant_management",
-		"has_permission": "restaurant_management.api.permission.has_app_permission"
+		"route": "/restaurant_management"
 	}
 ]
 
