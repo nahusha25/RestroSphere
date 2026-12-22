@@ -286,6 +286,206 @@
 			gap: 6px;
 		}
 
+		/* Live Order Status Tracker */
+		.order-tracker-card {
+			background: #ffffff;
+			border: 1px solid #cbd5e1;
+			border-radius: var(--rm-radius);
+			padding: 0.9rem 1rem 1rem 1rem;
+			margin-bottom: 0.85rem;
+			box-shadow: var(--rm-shadow-sm);
+		}
+		.tracker-header {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.5rem;
+			margin-bottom: 0.4rem;
+		}
+		.tracker-title-row {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+		}
+		.tracker-title {
+			font-size: 0.92rem;
+			font-weight: 700;
+			color: var(--rm-navy-900);
+		}
+		.tracker-order-id {
+			font-size: 0.74rem;
+			font-weight: 600;
+			color: var(--rm-navy-500);
+			background: #f1f5f9;
+			border: 1px solid #e2e8f0;
+			border-radius: 5px;
+			padding: 1px 6px;
+			font-family: monospace;
+		}
+		.tracker-live-badge {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			font-size: 0.72rem;
+			font-weight: 700;
+			color: #047857;
+			background: #ecfdf5;
+			border: 1px solid #a7f3d0;
+			border-radius: 20px;
+			padding: 2px 8px;
+			white-space: nowrap;
+		}
+		.tracker-live-dot {
+			width: 7px;
+			height: 7px;
+			border-radius: 50%;
+			background: #10b981;
+			animation: trackerPulse 1.6s ease-in-out infinite;
+		}
+		@keyframes trackerPulse {
+			0%, 100% { opacity: 1; transform: scale(1); }
+			50% { opacity: 0.4; transform: scale(0.82); }
+		}
+		.tracker-headline {
+			font-size: 0.82rem;
+			color: var(--rm-navy-700);
+			margin-bottom: 0.85rem;
+		}
+		.tracker-headline strong {
+			color: var(--rm-navy-950);
+		}
+		.tracker-stepper {
+			display: flex;
+			align-items: flex-start;
+			justify-content: space-between;
+			position: relative;
+			margin: 0 4px;
+		}
+		.tracker-step {
+			flex: 1;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			text-align: center;
+			position: relative;
+			z-index: 1;
+		}
+		.tracker-step:not(:last-child)::after {
+			content: "";
+			position: absolute;
+			top: 15px;
+			left: 50%;
+			width: 100%;
+			height: 3px;
+			background: #e2e8f0;
+			z-index: -1;
+			transition: background 0.3s ease;
+		}
+		.tracker-step.completed:not(:last-child)::after {
+			background: #10b981;
+		}
+		.tracker-step-circle {
+			width: 32px;
+			height: 32px;
+			border-radius: 50%;
+			background: #f1f5f9;
+			border: 2px solid #cbd5e1;
+			color: #94a3b8;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			font-size: 0.9rem;
+			font-weight: 700;
+			margin-bottom: 0.35rem;
+			transition: all 0.25s ease;
+		}
+		.tracker-step.completed .tracker-step-circle {
+			background: #10b981;
+			border-color: #10b981;
+			color: #ffffff;
+		}
+		.tracker-step.active .tracker-step-circle {
+			background: #1e3a8a;
+			border-color: #1e3a8a;
+			color: #ffffff;
+			box-shadow: 0 0 0 4px rgba(30, 58, 138, 0.16);
+		}
+		.tracker-step.active.step-ready .tracker-step-circle {
+			background: #ea580c;
+			border-color: #ea580c;
+			box-shadow: 0 0 0 4px rgba(234, 88, 12, 0.18);
+		}
+		.tracker-step.active.step-served .tracker-step-circle {
+			background: #059669;
+			border-color: #059669;
+			box-shadow: 0 0 0 4px rgba(5, 150, 105, 0.18);
+		}
+		.tracker-step-label {
+			font-size: 0.72rem;
+			font-weight: 600;
+			color: #94a3b8;
+			line-height: 1.2;
+		}
+		.tracker-step.completed .tracker-step-label {
+			color: #047857;
+		}
+		.tracker-step.active .tracker-step-label {
+			color: #0f172a;
+			font-weight: 700;
+		}
+		.tracker-rounds-list {
+			margin-top: 0.85rem;
+			padding-top: 0.7rem;
+			border-top: 1px dashed #e2e8f0;
+			display: flex;
+			flex-direction: column;
+			gap: 0.45rem;
+		}
+		.tracker-round-row {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.5rem;
+			font-size: 0.78rem;
+			background: #f8fafc;
+			border: 1px solid #e2e8f0;
+			border-radius: 8px;
+			padding: 0.4rem 0.65rem;
+		}
+		.tracker-round-name {
+			font-weight: 600;
+			color: var(--rm-navy-800);
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.tracker-round-pill {
+			font-size: 0.7rem;
+			font-weight: 700;
+			border-radius: 12px;
+			padding: 2px 8px;
+			white-space: nowrap;
+		}
+		.tracker-round-pill.st-confirmed { background: #dbeafe; color: #1d4ed8; }
+		.tracker-round-pill.st-preparing { background: #fef3c7; color: #b45309; }
+		.tracker-round-pill.st-ready { background: #ffedd5; color: #c2410c; }
+		.tracker-round-pill.st-served { background: #d1fae5; color: #047857; }
+		.tracker-round-pill.st-cancelled { background: #fee2e2; color: #b91c1c; }
+		.round-ticket-badge.st-confirmed { background: #dbeafe; border-color: #93c5fd; color: #1d4ed8; }
+		.round-ticket-badge.st-preparing { background: #fef3c7; border-color: #fcd34d; color: #b45309; }
+		.round-ticket-badge.st-ready { background: #ffedd5; border-color: #fdba74; color: #c2410c; }
+		.round-ticket-badge.st-served { background: #d1fae5; border-color: #6ee7b7; color: #047857; }
+		.round-ticket-badge.st-cancelled { background: #fee2e2; border-color: #fca5a5; color: #b91c1c; }
+		.tracker-cancelled-banner {
+			background: #fef2f2;
+			border: 1px solid #fecaca;
+			color: #b91c1c;
+			border-radius: 8px;
+			padding: 0.55rem 0.75rem;
+			font-size: 0.82rem;
+			font-weight: 600;
+		}
+
 		/* Search & Filter bar */
 		.controls-bar {
 			display: flex;
@@ -1074,6 +1274,24 @@
 			</div>
 			<div id="serviceFeedbackMsg" class="service-feedback-msg" style="display: none;"></div>
 		</div>
+
+		<!-- Live Order Status Tracker -->
+		<section class="order-tracker-card" id="orderTrackerCard" style="display: none;" aria-live="polite">
+			<div class="tracker-header">
+				<div class="tracker-title-row">
+					<span class="tracker-title">Order Status</span>
+					<span class="tracker-order-id" id="trackerOrderId"></span>
+				</div>
+				<span class="tracker-live-badge" id="trackerLiveBadge">
+					<span class="tracker-live-dot"></span>
+					<span id="trackerLiveText">Live</span>
+				</span>
+			</div>
+			<div class="tracker-headline" id="trackerHeadline"></div>
+			<div id="trackerBody"></div>
+			<div class="tracker-rounds-list" id="trackerRoundsList" style="display: none;"></div>
+		</section>
+
 		<div class="controls-bar">
 			<div class="search-input-wrap">
 				<span class="search-icon">🔍</span>
@@ -1244,6 +1462,139 @@
 		let searchQuery = "";
 		let vegOnly = false;
 		let isSeated = INITIAL_IS_SEATED;
+		let orderPollTimer = null;
+		const ORDER_STEPS = [
+			{ key: "Confirmed", label: "Confirmed", icon: "✓" },
+			{ key: "Preparing", label: "Preparing", icon: "🍳" },
+			{ key: "Ready", label: "Ready to Serve", icon: "🔔" },
+			{ key: "Served", label: "Served", icon: "🍽️" }
+		];
+
+		function normalizeOrderStatus(status) {
+			const s = String(status || "Confirmed").trim().toLowerCase();
+			if (s === "cancelled" || s === "canceled") return "Cancelled";
+			if (s === "served" || s === "delivered" || s === "billed" || s === "paid" || s === "completed") return "Served";
+			if (s === "ready" || s === "ready to serve" || s === "ready for pickup") return "Ready";
+			if (s === "preparing" || s === "in progress" || s === "cooking" || s === "in kitchen") return "Preparing";
+			return "Confirmed";
+		}
+
+		function getStatusBadgeClass(status) {
+			const norm = normalizeOrderStatus(status);
+			return `st-${norm.toLowerCase()}`;
+		}
+
+		function getStatusHeadline(normStatus) {
+			if (normStatus === "Preparing") return "<strong>Preparing your order</strong> — Our kitchen is cooking your dishes fresh now.";
+			if (normStatus === "Ready") return "<strong>Ready to serve!</strong> — Your food is plated and on its way to you.";
+			if (normStatus === "Served") return "<strong>Served</strong> — Enjoy your meal! Let us know if you need anything else.";
+			if (normStatus === "Cancelled") return "This order was cancelled. Please ask your server for assistance.";
+			return "<strong>Order confirmed</strong> — Sent to the kitchen and queued for preparation.";
+		}
+
+		function escapeHtmlText(val) {
+			return String(val == null ? "" : val)
+				.replace(/&/g, "&amp;")
+				.replace(/</g, "&lt;")
+				.replace(/>/g, "&gt;")
+				.replace(/"/g, "&quot;")
+				.replace(/'/g, "&#39;");
+		}
+
+		function renderOrderTracker() {
+			const card = document.getElementById("orderTrackerCard");
+			if (!card) return;
+
+			if (!isSeated || !verifiedPasscode || !activeOrderData || !activeOrderData.items || activeOrderData.items.length === 0) {
+				card.style.display = "none";
+				stopOrderPolling();
+				return;
+			}
+
+			card.style.display = "block";
+			const orderIdEl = document.getElementById("trackerOrderId");
+			const headlineEl = document.getElementById("trackerHeadline");
+			const bodyEl = document.getElementById("trackerBody");
+			const roundsEl = document.getElementById("trackerRoundsList");
+			const liveTextEl = document.getElementById("trackerLiveText");
+
+			orderIdEl.textContent = activeOrderData.order_id || activeOrderData.name || "";
+			const normStatus = normalizeOrderStatus(activeOrderData.status);
+			headlineEl.innerHTML = getStatusHeadline(normStatus);
+
+			const now = new Date();
+			const hh = String(now.getHours()).padStart(2, "0");
+			const mm = String(now.getMinutes()).padStart(2, "0");
+			if (liveTextEl) liveTextEl.textContent = `Live • ${hh}:${mm}`;
+
+			if (normStatus === "Cancelled") {
+				bodyEl.innerHTML = `<div class="tracker-cancelled-banner">Order Cancelled</div>`;
+			} else {
+				const stepIndex = ORDER_STEPS.findIndex(st => st.key === normStatus);
+				const activeIdx = stepIndex >= 0 ? stepIndex : 0;
+
+				bodyEl.innerHTML = `<div class="tracker-stepper">${
+					ORDER_STEPS.map((st, idx) => {
+						const isCompleted = idx < activeIdx || (normStatus === "Served" && idx === activeIdx);
+						const isActive = idx === activeIdx && normStatus !== "Served";
+						const cls = [
+							"tracker-step",
+							isCompleted ? "completed" : "",
+							isActive ? `active step-${st.key.toLowerCase()}` : ""
+						].filter(Boolean).join(" ");
+						return `
+							<div class="${cls}">
+								<div class="tracker-step-circle">${idx < activeIdx ? "✓" : st.icon}</div>
+								<div class="tracker-step-label">${st.label}</div>
+							</div>
+						`;
+					}).join("")
+				}</div>`;
+			}
+
+			const batches = Array.isArray(activeOrderData.batches) ? activeOrderData.batches : [];
+			if (batches.length > 0) {
+				roundsEl.style.display = "flex";
+				roundsEl.innerHTML = batches.map(batch => {
+					const bNorm = normalizeOrderStatus(batch.status || activeOrderData.status);
+					const bLabel = bNorm === "Ready" ? "Ready to Serve" : bNorm;
+					const bName = escapeHtmlText(batch.round_name || `Round ${batch.round || 1}`);
+					const itemsText = Array.isArray(batch.items)
+						? batch.items.map(it => `${escapeHtmlText(it.name)} ×${it.qty}`).join(", ")
+						: "";
+					return `
+						<div class="tracker-round-row">
+							<span class="tracker-round-name" title="${itemsText}"><strong>${bName}</strong>${itemsText ? ` — ${itemsText}` : ""}</span>
+							<span class="tracker-round-pill st-${bNorm.toLowerCase()}">${bLabel}</span>
+						</div>
+					`;
+				}).join("");
+			} else {
+				roundsEl.style.display = "none";
+				roundsEl.innerHTML = "";
+			}
+
+			ensureOrderPolling();
+		}
+
+		function ensureOrderPolling() {
+			if (orderPollTimer) return;
+			orderPollTimer = setInterval(function() {
+				if (document.hidden) return;
+				if (!isSeated || !verifiedPasscode || !activeOrderData) {
+					stopOrderPolling();
+					return;
+				}
+				refreshTableState();
+			}, 8000);
+		}
+
+		function stopOrderPolling() {
+			if (orderPollTimer) {
+				clearInterval(orderPollTimer);
+				orderPollTimer = null;
+			}
+		}
 
 		// Session storage initialization
 		if (verifiedPasscode) {
@@ -1285,6 +1636,7 @@
 						}
 						updateStatusUI();
 						updateCartUI();
+						renderOrderTracker();
 					}
 				})
 				.catch(err => {
@@ -1599,6 +1951,7 @@
 					closePasscodeModal();
 					updateStatusUI();
 					updateCartUI();
+					renderOrderTracker();
 				} else if (data._server_messages) {
 					try {
 						let parsed = JSON.parse(JSON.parse(data._server_messages)[0]);
@@ -1869,10 +2222,12 @@
 					activeOrderData.batches.forEach(batch => {
 						const batchDiv = document.createElement("div");
 						batchDiv.style.marginBottom = "0.75rem";
+						const bNorm = normalizeOrderStatus(batch.status || activeOrderData.status);
+						const bLabel = bNorm === "Ready" ? "Ready to Serve" : bNorm;
 						batchDiv.innerHTML = `
 							<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
-								<span class="round-ticket-badge">${batch.round_name || 'Round ' + batch.round} • ${batch.status}</span>
-								<span style="font-size: 0.72rem; color: #64748b;">${batch.created_time_str || ''}</span>
+								<span class="round-ticket-badge ${getStatusBadgeClass(bNorm)}">${escapeHtmlText(batch.round_name || 'Round ' + batch.round)} • ${escapeHtmlText(bLabel)}</span>
+								<span style="font-size: 0.72rem; color: #64748b;">${escapeHtmlText(batch.created_time_str || '')}</span>
 							</div>
 						`;
 						batch.items.forEach(it => {
