@@ -808,6 +808,300 @@
 			z-index: 1000;
 		}
 
+		/* View Menu Button & Modal */
+		.btn-view-menu-header {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.4rem;
+			background: #0f172a;
+			color: #ffffff;
+			border: none;
+			border-radius: 999px;
+			padding: 0.42rem 0.9rem;
+			font-size: 0.8rem;
+			font-weight: 700;
+			cursor: pointer;
+			transition: background 0.15s ease, transform 0.1s ease;
+			white-space: nowrap;
+		}
+		.btn-view-menu-header:hover {
+			background: #1e293b;
+		}
+		.btn-view-menu-conf {
+			width: 100%;
+			background: #0f172a;
+			color: #ffffff;
+			border: none;
+			border-radius: 10px;
+			padding: 0.72rem 1rem;
+			font-size: 0.9rem;
+			font-weight: 700;
+			cursor: pointer;
+			margin-top: 0.5rem;
+			margin-bottom: 0.55rem;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 0.45rem;
+			transition: background 0.15s ease;
+		}
+		.btn-view-menu-conf:hover {
+			background: #1e293b;
+		}
+		.menu-modal-backdrop {
+			position: fixed;
+			inset: 0;
+			background: rgba(15, 23, 42, 0.65);
+			backdrop-filter: blur(2px);
+			display: none;
+			align-items: center;
+			justify-content: center;
+			padding: 1rem;
+			z-index: 1100;
+		}
+		.menu-modal-backdrop.active {
+			display: flex;
+		}
+		.menu-modal-sheet {
+			width: 100%;
+			max-width: 780px;
+			max-height: 88vh;
+			background: #ffffff;
+			border-radius: 14px;
+			display: flex;
+			flex-direction: column;
+			overflow: hidden;
+			box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);
+		}
+		.menu-modal-header {
+			padding: 1rem 1.25rem;
+			border-bottom: 1px solid var(--rm-slate-200);
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 1rem;
+		}
+		.menu-modal-title {
+			font-size: 1.15rem;
+			font-weight: 800;
+			color: var(--rm-navy-900);
+		}
+		.menu-modal-sub {
+			font-size: 0.78rem;
+			color: var(--rm-navy-500);
+			margin-top: 1px;
+		}
+		.menu-modal-close {
+			background: #f1f5f9;
+			border: none;
+			width: 34px;
+			height: 34px;
+			border-radius: 50%;
+			font-size: 1.25rem;
+			color: var(--rm-navy-700);
+			cursor: pointer;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			flex-shrink: 0;
+		}
+		.menu-modal-close:hover {
+			background: #e2e8f0;
+		}
+		.menu-modal-controls {
+			padding: 0.85rem 1.25rem 0.65rem 1.25rem;
+			border-bottom: 1px solid var(--rm-slate-200);
+			background: #f8fafc;
+		}
+		.menu-search-row {
+			display: flex;
+			gap: 0.55rem;
+			margin-bottom: 0.65rem;
+		}
+		.menu-search-input {
+			flex: 1;
+			border: 1px solid #cbd5e1;
+			border-radius: 8px;
+			padding: 0.5rem 0.75rem;
+			font-size: 0.85rem;
+			background: #ffffff;
+			color: var(--rm-navy-900);
+			outline: none;
+		}
+		.menu-search-input:focus {
+			border-color: #0f172a;
+		}
+		.menu-veg-toggle {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.35rem;
+			background: #ffffff;
+			border: 1px solid #cbd5e1;
+			border-radius: 8px;
+			padding: 0.45rem 0.75rem;
+			font-size: 0.8rem;
+			font-weight: 600;
+			color: var(--rm-navy-700);
+			cursor: pointer;
+			white-space: nowrap;
+		}
+		.menu-veg-toggle.active {
+			background: #ecfdf5;
+			border-color: #10b981;
+			color: #047857;
+		}
+		.menu-veg-dot {
+			width: 11px;
+			height: 11px;
+			border: 1.5px solid #10b981;
+			border-radius: 2px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.menu-veg-dot::after {
+			content: "";
+			width: 5px;
+			height: 5px;
+			border-radius: 50%;
+			background: #10b981;
+		}
+		.menu-cat-strip {
+			display: flex;
+			gap: 0.4rem;
+			overflow-x: auto;
+			padding-bottom: 0.15rem;
+			scrollbar-width: none;
+		}
+		.menu-cat-strip::-webkit-scrollbar {
+			display: none;
+		}
+		.menu-cat-pill {
+			background: #ffffff;
+			border: 1px solid #cbd5e1;
+			border-radius: 999px;
+			padding: 0.3rem 0.75rem;
+			font-size: 0.78rem;
+			font-weight: 600;
+			color: var(--rm-navy-700);
+			white-space: nowrap;
+			cursor: pointer;
+		}
+		.menu-cat-pill.active {
+			background: #0f172a;
+			color: #ffffff;
+			border-color: #0f172a;
+		}
+		.menu-modal-body {
+			padding: 1rem 1.25rem 1.25rem 1.25rem;
+			overflow-y: auto;
+			flex: 1;
+		}
+		.bm-section {
+			margin-bottom: 1.25rem;
+		}
+		.bm-section-title {
+			font-size: 0.95rem;
+			font-weight: 800;
+			color: var(--rm-navy-900);
+			margin-bottom: 0.65rem;
+			padding-bottom: 0.3rem;
+			border-bottom: 1px solid #e2e8f0;
+		}
+		.bm-grid {
+			display: grid;
+			grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+			gap: 0.75rem;
+		}
+		.bm-card {
+			display: flex;
+			gap: 0.65rem;
+			padding: 0.6rem;
+			border: 1px solid #e2e8f0;
+			border-radius: 10px;
+			background: #ffffff;
+		}
+		.bm-card.unavailable {
+			opacity: 0.6;
+			filter: grayscale(0.7);
+		}
+		.bm-img {
+			width: 64px;
+			height: 64px;
+			min-width: 64px;
+			border-radius: 8px;
+			object-fit: cover;
+			background: #f1f5f9;
+		}
+		.bm-info {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-direction: column;
+		}
+		.bm-top-row {
+			display: flex;
+			align-items: flex-start;
+			justify-content: space-between;
+			gap: 0.35rem;
+		}
+		.bm-name-wrap {
+			display: flex;
+			align-items: center;
+			gap: 0.35rem;
+			min-width: 0;
+		}
+		.bm-diet {
+			width: 13px;
+			height: 13px;
+			min-width: 13px;
+			border-radius: 2px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			background: #fff;
+		}
+		.bm-diet.veg { border: 1.5px solid #10b981; }
+		.bm-diet.veg::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #10b981; }
+		.bm-diet.non-veg { border: 1.5px solid #dc2626; }
+		.bm-diet.non-veg::after { content: ""; width: 6px; height: 6px; background: #dc2626; clip-path: polygon(50% 0%, 0% 100%, 100% 100%); }
+		.bm-name {
+			font-size: 0.85rem;
+			font-weight: 700;
+			color: var(--rm-navy-900);
+			line-height: 1.2;
+		}
+		.bm-price {
+			font-size: 0.86rem;
+			font-weight: 800;
+			color: #0f172a;
+			white-space: nowrap;
+		}
+		.bm-desc {
+			font-size: 0.74rem;
+			color: var(--rm-navy-500);
+			margin-top: 0.2rem;
+			line-height: 1.3;
+			display: -webkit-box;
+			-webkit-line-clamp: 2;
+			-webkit-box-orient: vertical;
+			overflow: hidden;
+		}
+		.bm-soldout {
+			font-size: 0.68rem;
+			font-weight: 700;
+			color: #dc2626;
+			margin-top: 0.25rem;
+		}
+		@media (max-width: 600px) {
+			.rm-hours-chip {
+				display: none;
+			}
+			.bm-grid {
+				grid-template-columns: 1fr;
+			}
+		}
+
 		/* Footer */
 		.page-footer {
 			text-align: center;
@@ -834,7 +1128,11 @@
 					<span class="rm-brand-location">Nagarbhavi, Bengaluru</span>
 				</div>
 			</div>
-			<div class="rm-brand-right">
+			<div class="rm-brand-right" style="display: flex; align-items: center; gap: 0.6rem;">
+				<button type="button" class="btn-view-menu-header" id="btnOpenMenuHeader">
+					<span>🍽️</span>
+					<span>View Menu</span>
+				</button>
 				<div class="rm-hours-chip">
 					<span class="rm-pulse-dot"></span>
 					<span>12:00 PM – 11:00 PM</span>
@@ -1015,6 +1313,10 @@
 						</tr>
 					</table>
 
+					<button type="button" class="btn-view-menu-conf" id="btnOpenMenuConf">
+						<span>🍽️</span>
+						<span>View Menu & Prices</span>
+					</button>
 					<button type="button" class="btn-book-another" id="btn-book-another">Book another table</button>
 					<button type="button" class="btn-cancel-booking" id="btn-open-cancel-modal" style="display: none;">Cancel booking</button>
 				</div>
@@ -1022,6 +1324,35 @@
 			</div>
 		</div>
 	</main>
+
+	<!-- View Menu & Prices Modal -->
+	<div class="menu-modal-backdrop" id="menuModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="menuModalTitle">
+		<div class="menu-modal-sheet">
+			<div class="menu-modal-header">
+				<div>
+					<div class="menu-modal-title" id="menuModalTitle">Menu & Prices</div>
+					<div class="menu-modal-sub">Browse all food & beverages served at RestroSphere</div>
+				</div>
+				<button type="button" class="menu-modal-close" id="btnCloseMenuModal" aria-label="Close menu">&times;</button>
+			</div>
+			<div class="menu-modal-controls">
+				<div class="menu-search-row">
+					<input type="text" class="menu-search-input" id="bmSearchInput" placeholder="Search food or beverages (e.g. Biryani, Paneer, Chai)..." autocomplete="off">
+					<button type="button" class="menu-veg-toggle" id="bmVegToggle">
+						<span class="menu-veg-dot"></span>
+						<span>Veg Only</span>
+					</button>
+				</div>
+				<div class="menu-cat-strip" id="bmCategoryStrip">
+					<button type="button" class="menu-cat-pill active" data-cat="all">All</button>
+					{% for cat in menu_categories %}
+						<button type="button" class="menu-cat-pill" data-cat="{{ cat }}">{{ cat }}</button>
+					{% endfor %}
+				</div>
+			</div>
+			<div class="menu-modal-body" id="bmMenuBody"></div>
+		</div>
+	</div>
 
 	<!-- Cancellation Confirmation Modal -->
 	<div class="cancel-modal-backdrop" id="cancelModalBackdrop">
@@ -1571,6 +1902,127 @@
 			// Initial Load
 			updateSummary();
 			fetchAvailability();
+
+			// 8. View Menu & Prices Modal
+			const BOOKING_MENU_ITEMS = {{ menu_items_json | safe }};
+			const menuModalBackdrop = document.getElementById("menuModalBackdrop");
+			const btnOpenMenuHeader = document.getElementById("btnOpenMenuHeader");
+			const btnOpenMenuConf = document.getElementById("btnOpenMenuConf");
+			const btnCloseMenuModal = document.getElementById("btnCloseMenuModal");
+			const bmSearchInput = document.getElementById("bmSearchInput");
+			const bmVegToggle = document.getElementById("bmVegToggle");
+			const bmCategoryStrip = document.getElementById("bmCategoryStrip");
+			const bmMenuBody = document.getElementById("bmMenuBody");
+
+			let bmSelectedCat = "all";
+			let bmSearchQuery = "";
+			let bmVegOnly = false;
+
+			function escapeMenuHtml(val) {
+				return String(val == null ? "" : val)
+					.replace(/&/g, "&amp;")
+					.replace(/</g, "&lt;")
+					.replace(/>/g, "&gt;")
+					.replace(/"/g, "&quot;")
+					.replace(/'/g, "&#39;");
+			}
+
+			function renderBookingMenu() {
+				if (!bmMenuBody) return;
+				const filtered = (BOOKING_MENU_ITEMS || []).filter(item => {
+					if (bmSelectedCat !== "all" && item.category !== bmSelectedCat) return false;
+					if (bmVegOnly && !item.is_veg) return false;
+					if (bmSearchQuery) {
+						const nameMatch = String(item.name || "").toLowerCase().includes(bmSearchQuery);
+						const descMatch = String(item.description || "").toLowerCase().includes(bmSearchQuery);
+						const catMatch = String(item.category || "").toLowerCase().includes(bmSearchQuery);
+						if (!nameMatch && !descMatch && !catMatch) return false;
+					}
+					return true;
+				});
+
+				if (filtered.length === 0) {
+					bmMenuBody.innerHTML = `<div style="text-align:center; padding: 2.5rem 1rem; color:#64748b; font-size:0.9rem;">No dishes or beverages match your filter.</div>`;
+					return;
+				}
+
+				const groups = {};
+				filtered.forEach(item => {
+					const cat = item.category || "Other";
+					if (!groups[cat]) groups[cat] = [];
+					groups[cat].push(item);
+				});
+
+				bmMenuBody.innerHTML = Object.keys(groups).map(catName => {
+					const cards = groups[catName].map(item => `
+						<div class="bm-card ${item.available ? "" : "unavailable"}">
+							<img src="${escapeMenuHtml(item.image || "/assets/restaurant_management/images/dishes/placeholder.jpg")}" alt="${escapeMenuHtml(item.name)}" class="bm-img" loading="lazy" onerror="this.src='/assets/restaurant_management/images/dishes/placeholder.jpg'">
+							<div class="bm-info">
+								<div class="bm-top-row">
+									<div class="bm-name-wrap">
+										<span class="bm-diet ${item.is_veg ? "veg" : "non-veg"}" title="${item.is_veg ? "Vegetarian" : "Non-Vegetarian"}"></span>
+										<span class="bm-name">${escapeMenuHtml(item.name)}</span>
+									</div>
+									<span class="bm-price">₹${Number(item.price || 0).toLocaleString()}</span>
+								</div>
+								${item.description ? `<div class="bm-desc">${escapeMenuHtml(item.description)}</div>` : ""}
+								${item.available ? "" : `<div class="bm-soldout">Currently Unavailable</div>`}
+							</div>
+						</div>
+					`).join("");
+					return `<div class="bm-section"><div class="bm-section-title">${escapeMenuHtml(catName)}</div><div class="bm-grid">${cards}</div></div>`;
+				}).join("");
+			}
+
+			function openMenuModal() {
+				if (!menuModalBackdrop) return;
+				renderBookingMenu();
+				menuModalBackdrop.classList.add("active");
+				document.body.style.overflow = "hidden";
+			}
+
+			function closeMenuModal() {
+				if (!menuModalBackdrop) return;
+				menuModalBackdrop.classList.remove("active");
+				document.body.style.overflow = "";
+			}
+
+			if (btnOpenMenuHeader) btnOpenMenuHeader.addEventListener("click", openMenuModal);
+			if (btnOpenMenuConf) btnOpenMenuConf.addEventListener("click", openMenuModal);
+			if (btnCloseMenuModal) btnCloseMenuModal.addEventListener("click", closeMenuModal);
+			if (menuModalBackdrop) {
+				menuModalBackdrop.addEventListener("click", function(e) {
+					if (e.target === this) closeMenuModal();
+				});
+			}
+			document.addEventListener("keydown", function(e) {
+				if (e.key === "Escape" && menuModalBackdrop && menuModalBackdrop.classList.contains("active")) {
+					closeMenuModal();
+				}
+			});
+			if (bmSearchInput) {
+				bmSearchInput.addEventListener("input", function() {
+					bmSearchQuery = this.value.trim().toLowerCase();
+					renderBookingMenu();
+				});
+			}
+			if (bmVegToggle) {
+				bmVegToggle.addEventListener("click", function() {
+					bmVegOnly = !bmVegOnly;
+					this.classList.toggle("active", bmVegOnly);
+					renderBookingMenu();
+				});
+			}
+			if (bmCategoryStrip) {
+				bmCategoryStrip.querySelectorAll(".menu-cat-pill").forEach(pill => {
+					pill.addEventListener("click", function() {
+						bmCategoryStrip.querySelectorAll(".menu-cat-pill").forEach(p => p.classList.remove("active"));
+						this.classList.add("active");
+						bmSelectedCat = this.getAttribute("data-cat") || "all";
+						renderBookingMenu();
+					});
+				});
+			}
 		})();
 	</script>
 </body>

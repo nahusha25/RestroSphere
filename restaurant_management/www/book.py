@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 import datetime
+import json
 import frappe
 try:
 	from restaurant_management.restaurant_management.services.restaurant_store import RestaurantStore
@@ -56,6 +57,26 @@ def get_context(context):
 	context.tomorrow = tomorrow_str
 	context.max_capacity = rules["max_capacity"]
 	context.dish_image = "/assets/restaurant_management/images/dishes/biryani_bowl.jpg"
+
+	# Menu & prices for the "View Menu" modal on table booking
+	data = RestaurantStore.get_data()
+	menu_items = []
+	for it in data.get("menu_items", []):
+		menu_items.append({
+			"item_id": it.get("item_id"),
+			"name": it.get("name"),
+			"category": it.get("category"),
+			"price": it.get("price"),
+			"is_veg": it.get("is_veg", True),
+			"image": it.get("image", "/assets/restaurant_management/images/dishes/placeholder.jpg"),
+			"description": it.get("description", ""),
+			"available": it.get("available", True),
+		})
+	category_order = ["Starters", "Main Course", "Breads", "Rice & Biryani", "Desserts", "Beverages"]
+	raw_cats = set(i.get("category") for i in menu_items if i.get("category"))
+	ordered_cats = [c for c in category_order if c in raw_cats] + [c for c in sorted(raw_cats) if c not in category_order]
+	context.menu_categories = ordered_cats
+	context.menu_items_json = json.dumps(menu_items)
 	csrf = ""
 	try:
 		csrf = getattr(getattr(frappe.local, "session", None), "data", {}).get("csrf_token", "")
