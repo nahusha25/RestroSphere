@@ -4,7 +4,7 @@
 frappe.pages['restaurant-floor-management'].on_page_load = function (wrapper) {
 	let page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __('Floor & Table Management'),
+		title: __('Floor'),
 		single_column: true
 	});
 
@@ -177,13 +177,7 @@ class FloorManagement {
 				<!-- Top Header Section -->
 				<div class="floor-header">
 					<div class="floor-header-left">
-						<p class="floor-subtitle">
-							<span class="live-indicator-pill">
-								<span class="pulse-dot"></span>
-								${__('Live Floor Monitor')}
-							</span>
-							${__('Real-time table occupancy, architectural 2D floor plan & seating assignments')}
-						</p>
+						<p class="floor-subtitle" id="floor-pulse"></p>
 					</div>
 					<div>
 						<span class="text-muted" style="font-size: 0.8rem;">
@@ -201,7 +195,7 @@ class FloorManagement {
 						</div>
 						<div class="floor-kpi-value" id="kpi-floor-total">--</div>
 						<div class="floor-kpi-footer">
-							<span style="font-weight: 700; color: #ea580c;" id="kpi-floor-occupancy">0%</span>
+							<span style="font-weight: 700; color: var(--rs-accent-ink);" id="kpi-floor-occupancy">0%</span>
 							<span>${__('overall occupancy')}</span>
 						</div>
 					</div>
@@ -211,9 +205,9 @@ class FloorManagement {
 							<span class="floor-kpi-title">${__('Available')}</span>
 							<div class="floor-kpi-icon"><i class="fa fa-check-circle"></i></div>
 						</div>
-						<div class="floor-kpi-value" id="kpi-floor-available" style="color: #059669;">--</div>
+						<div class="floor-kpi-value" id="kpi-floor-available" style="color: var(--rs-ok-ink);">--</div>
 						<div class="floor-kpi-footer">
-							<span style="color: #059669; font-weight: 600;">${__('Ready to seat')}</span>
+							<span style="color: var(--rs-ok-ink); font-weight: 600;">${__('Ready to seat')}</span>
 						</div>
 					</div>
 
@@ -222,9 +216,9 @@ class FloorManagement {
 							<span class="floor-kpi-title">${__('Reserved')}</span>
 							<div class="floor-kpi-icon"><i class="fa fa-calendar-check-o"></i></div>
 						</div>
-						<div class="floor-kpi-value" id="kpi-floor-reserved" style="color: #d97706;">--</div>
+						<div class="floor-kpi-value" id="kpi-floor-reserved" style="color: var(--rs-warn-ink);">--</div>
 						<div class="floor-kpi-footer">
-							<span style="color: #d97706; font-weight: 600;">${__('Booked for today')}</span>
+							<span style="color: var(--rs-warn-ink); font-weight: 600;">${__('Booked for today')}</span>
 						</div>
 					</div>
 
@@ -233,9 +227,9 @@ class FloorManagement {
 							<span class="floor-kpi-title">${__('Occupied')}</span>
 							<div class="floor-kpi-icon"><i class="fa fa-users"></i></div>
 						</div>
-						<div class="floor-kpi-value" id="kpi-floor-occupied" style="color: #1e293b;">--</div>
+						<div class="floor-kpi-value" id="kpi-floor-occupied" style="color: var(--rs-ink);">--</div>
 						<div class="floor-kpi-footer">
-							<span style="color: #1e293b; font-weight: 600;">${__('Currently dining')}</span>
+							<span style="color: var(--rs-ink); font-weight: 600;">${__('Currently dining')}</span>
 						</div>
 					</div>
 				</div>
@@ -283,20 +277,8 @@ class FloorManagement {
 				<div class="floor-workspace-layout" id="floor-workspace-layout">
 					<!-- Left: Large Realistic 2D Architectural Floor Plan -->
 					<div class="floor-2d-viewport" id="floor-2d-viewport">
-						<!-- Strict 3-Status Legend (Top Left) -->
 						<div class="floor-2d-legend">
-							<div class="legend-item">
-								<span class="legend-swatch swatch-available"></span>
-								<span>${__('Available')}</span>
-							</div>
-							<div class="legend-item">
-								<span class="legend-swatch swatch-reserved"></span>
-								<span>${__('Reserved')}</span>
-							</div>
-							<div class="legend-item">
-								<span class="legend-swatch swatch-occupied"></span>
-								<span>${__('Occupied')}</span>
-							</div>
+							${[['free', __('Free')], ['reserved', __('Reserved')], ['waiting', __('No order yet')], ['cooking', __('In kitchen')], ['ready', __('Food ready')], ['eating', __('Dining')], ['bill', __('Wants bill')]].map(([k, l]) => `<span class="legend-item"><i class="stage-dot stage-${k}"></i>${l}</span>`).join('')}
 						</div>
 
 						<!-- Navigation Controls Overlay (Top Right) -->
@@ -384,8 +366,8 @@ class FloorManagement {
 				me.selected_table_no = areaTables[0].table_no;
 			}
 
-			me.reset_view();
 			me.render_2d_floor_plan();
+			me.reset_view();
 			me.render_detail_panel();
 		});
 
@@ -456,8 +438,23 @@ class FloorManagement {
 			me.render_detail_panel();
 		});
 
+		this.container.on('click', '.btn-panel-pay', () => {
+			const table = this.get_table(this.selected_table_no);
+			frappe.restaurant.open_payment(table.order_id, () => this.refresh());
+		});
+		this.container.on('click', '.btn-panel-merge', () => this.open_merge_dialog(this.get_table(this.selected_table_no)));
+		this.container.on('click', '.btn-panel-separate', async function () {
+			await frappe.restaurant.api('separate_table', { table_no: this.dataset.table });
+			frappe.restaurant.toast(__('{0} is a separate table again', [this.dataset.table]));
+			me.refresh();
+		});
+		this.container.on('click', '.btn-panel-served', async function () {
+			await frappe.restaurant.api('mark_served', { batch_id: this.dataset.batch });
+			me.refresh();
+		});
+
 		// 6. Mouse Drag Panning on 2D Canvas
-		this.container.on('mousedown', '#floor-2d-canvas', function (e) {
+		this.container.on('pointerdown', '#floor-2d-canvas', function (e) {
 			if ($(e.target).closest('.t2d-table-wrapper, .floor-2d-controls, .floor-2d-legend').length) {
 				return;
 			}
@@ -467,14 +464,14 @@ class FloorManagement {
 			$(this).addClass('is-panning');
 		});
 
-		$(document).on('mousemove.floor2d', function (e) {
+		$(document).off('.floor2d').on('pointermove.floor2d', function (e) {
 			if (!me.is_dragging) return;
 			me.panX = e.clientX - me.drag_start_x;
-			me.panY = e.clientY - me.drag_start_y;
+			if (e.pointerType !== 'touch') me.panY = e.clientY - me.drag_start_y; // a vertical swipe scrolls the page
 			me.apply_transform();
 		});
 
-		$(document).on('mouseup.floor2d', function () {
+		$(document).on('pointerup.floor2d pointercancel.floor2d', function () {
 			if (me.is_dragging) {
 				me.is_dragging = false;
 				$('#floor-2d-canvas').removeClass('is-panning');
@@ -700,12 +697,25 @@ class FloorManagement {
 	render_all() {
 		if (!this.data) return;
 		this.container.find('.floor-last-updated').text(frappe.datetime.now_time());
+		const focus = this.get_table(frappe.restaurant.focus_table);
+		if (focus) {
+			this.selected_table_no = focus.table_no;
+			this.current_area = focus.area;
+			frappe.restaurant.focus_table = null;
+			if (frappe.restaurant.focus_qr) this.open_table_qr_dialog(focus.table_no);
+			frappe.restaurant.focus_qr = false;
+		}
+		this.render_pulse();
 		this.render_summary(this.data.summary);
 		this.render_live_requests_banner(this.data.tables);
 		this.render_upcoming_reservations_bar(this.data.all_upcoming_reservations || []);
 		this.render_area_tabs(this.data.areas);
 		this.render_2d_floor_plan();
 		this.render_detail_panel();
+		if (this.fitted_area !== this.current_area) {
+			this.fitted_area = this.current_area;
+			this.reset_view();
+		}
 	}
 
 	render_upcoming_reservations_bar(reservations) {
@@ -718,16 +728,16 @@ class FloorManagement {
 			return;
 		}
 		const pills = reservations.slice(0, 12).map(r => `
-			<span class="live-request-pill upcoming-res-pill" data-table="${frappe.utils.escape_html(r.table_no)}" data-area="${frappe.utils.escape_html(r.table_area || '')}" data-ref="${frappe.utils.escape_html(r.booking_ref)}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:16px;font-size:0.78rem;font-weight:600;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;cursor:pointer;">
+			<span class="live-request-pill upcoming-res-pill" data-table="${frappe.utils.escape_html(r.table_no)}" data-area="${frappe.utils.escape_html(r.table_area || '')}" data-ref="${frappe.utils.escape_html(r.booking_ref)}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:16px;font-size:0.78rem;font-weight:600;background:var(--rs-accent-soft);color:var(--rs-accent-ink);border:1px solid var(--rs-accent-line);cursor:pointer;">
 				<i class="fa fa-calendar-check-o"></i>
 				<span style="font-family:monospace;font-weight:800;">${frappe.utils.escape_html(r.booking_ref)}</span>
 				<span>· ${frappe.utils.escape_html(r.customer_name)}</span>
-				<span style="color:#c2410c;">(${frappe.utils.escape_html(r.table_no)} · ${frappe.utils.escape_html(r.booking_date)} ${frappe.utils.escape_html(r.booking_time)} · ${r.party_size}p)</span>
+				<span style="color:var(--rs-accent-ink);">(${frappe.utils.escape_html(r.table_no)} · ${frappe.utils.escape_html(r.booking_date)} ${frappe.utils.escape_html(r.booking_time)} · ${r.party_size}p)</span>
 			</span>
 		`).join('');
 		$bar.html(`
-			<div style="background:#ffffff;border-radius:10px;border:1px solid #fed7aa;padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;box-shadow:0 1px 2px rgba(15,23,42,0.04);">
-				<span style="font-size:0.75rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:#9a3412;display:inline-flex;align-items:center;gap:6px;">
+			<div style="background:var(--rs-surface);border-radius:10px;border:1px solid var(--rs-accent-line);padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;box-shadow:0 1px 2px rgba(15,23,42,0.04);">
+				<span style="font-size:0.75rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--rs-accent-ink);display:inline-flex;align-items:center;gap:6px;">
 					<i class="fa fa-calendar"></i> ${__('Upcoming Table Reservations')} (${reservations.length}):
 				</span>
 				<div style="display:flex;gap:6px;flex-wrap:wrap;">${pills}</div>
@@ -742,22 +752,22 @@ class FloorManagement {
 				activeRequests.push({
 					table_no: t.table_no,
 					type: 'waiter',
-					label: __('Table {0}: Waiter Call ({1})', [t.table_no, t.waiter_request.time_str || '']),
+					label: __('{0} is calling a waiter', [t.table_no]),
 					icon: 'fa-bell',
-					color: '#b45309',
-					bg: '#fef3c7',
-					border: '#f59e0b'
+					color: 'var(--rs-warn-ink)',
+					bg: 'var(--rs-warn-soft)',
+					border: 'var(--rs-warn)'
 				});
 			}
 			if (t.bill_request) {
 				activeRequests.push({
 					table_no: t.table_no,
 					type: 'bill',
-					label: __('Table {0}: Bill Requested ({1})', [t.table_no, t.bill_request.time_str || '']),
+					label: __('{0} wants the bill', [t.table_no]),
 					icon: 'fa-file-text-o',
-					color: '#1d4ed8',
-					bg: '#eff6ff',
-					border: '#3b82f6'
+					color: 'var(--rs-info-ink)',
+					bg: 'var(--rs-info-soft)',
+					border: 'var(--rs-info)'
 				});
 			}
 		});
@@ -772,22 +782,42 @@ class FloorManagement {
 			return;
 		}
 
-		let pillsHtml = activeRequests.map(r => `
-			<span class="live-request-pill" data-table="${r.table_no}" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: 700; background: ${r.bg}; color: ${r.color}; border: 1px solid ${r.border}; cursor: pointer; margin-right: 8px;">
-				<i class="fa ${r.icon}"></i> ${r.label}
-			</span>
-		`).join('');
+		$bar.html(`<div class="floor-calls">${activeRequests.map(r => `
+			<button type="button" class="live-request-pill call-${r.type}" data-table="${r.table_no}"><i class="fa ${r.icon}"></i> ${r.label}</button>`).join('')}</div>`).show();
+	}
 
-		$bar.html(`
-			<div style="background: #ffffff; border-radius: 8px; border: 1.5px solid #e2e8f0; padding: 8px 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-				<span style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #dc2626; display: flex; align-items: center; gap: 6px;">
-					<span class="pulse-dot" style="background: #dc2626; width: 8px; height: 8px; border-radius: 50%; display: inline-block;"></span> ${__('Active Guest Requests')}:
-				</span>
-				<div style="display: flex; gap: 6px; flex-wrap: wrap;">
-					${pillsHtml}
-				</div>
-			</div>
-		`).show();
+	/* What a table needs right now. Drives the colour on the plan and the wording in the panel. */
+	table_stage(table) {
+		if (table.status === 'Reserved') return { key: 'reserved', label: __('Reserved') };
+		if (table.status !== 'Occupied') return { key: 'free', label: __('Free') };
+		const order = this.get_order(table);
+		const batches = (order && order.batches) || [];
+		if (table.merged_into) return { key: 'joined', label: __('With {0}', [table.merged_into]) };
+		if (batches.some(b => b.status === 'Ready')) return { key: 'ready', label: __('Food ready') };
+		if (table.bill_request || (order && order.status === 'Billed')) return { key: 'bill', label: __('Wants bill') };
+		if (!order) return { key: 'waiting', label: __('No order yet') };
+		if (batches.some(b => ['Confirmed', 'Preparing'].includes(b.status))) return { key: 'cooking', label: __('In kitchen') };
+		return { key: 'eating', label: __('Dining') };
+	}
+
+	get_order(table) {
+		if (!table || !table.order_id) return null;
+		return ((this.data && this.data.orders) || []).find(o => o.order_id === table.order_id) || null;
+	}
+
+	render_pulse() {
+		const R = frappe.restaurant;
+		const tables = this.data.tables || [];
+		const seated = tables.filter(t => t.status === 'Occupied');
+		const guests = seated.filter(t => !t.merged_into).reduce((n, t) => n + Number(t.guests || 0), 0);
+		const value = seated.reduce((n, t) => n + ((this.get_order(t) || {}).total || 0), 0);
+		const ready = seated.filter(t => this.table_stage(t).key === 'ready').length;
+		$('#floor-pulse').html([
+			`<b>${seated.length}</b> ${__('of {0} tables seated', [tables.length])}`,
+			`<b>${guests}</b> ${__('guests')}`,
+			`<b>${R.money(value)}</b> ${__('on open bills')}`,
+			ready ? `<span class="is-ready"><b>${ready}</b> ${__('ready to serve')}</span>` : '',
+		].filter(Boolean).map(x => `<span>${x}</span>`).join(''));
 	}
 
 	render_summary(summary) {
@@ -1403,7 +1433,8 @@ class FloorManagement {
 		let shape = coords.shape || (table.shape ? table.shape.toLowerCase() : 'rect');
 		let shapeClass = `t2d-shape-${shape === 'round' ? 'round' : 'rectangular'}`;
 		let capClass = `t2d-cap-${table.capacity}`;
-		let statusClass = `t2d-status-${table.status.toLowerCase()}`;
+		const stage = this.table_stage(table);
+		let statusClass = `t2d-status-${table.status.toLowerCase()} stage-${stage.key}`;
 
 		// Filter status check
 		let hasUpcoming = (table.upcoming_reservations && table.upcoming_reservations.length > 0) || !!table.next_reservation;
@@ -1428,12 +1459,12 @@ class FloorManagement {
 		}
 
 		if (table.status === 'Occupied') {
-			let namePart = table.customer ? table.customer.split(' ')[0] : __('Occupied');
-			let guestsCount = table.guests || table.capacity || 2;
+			const order = this.get_order(table);
+			const time = frappe.restaurant.duration(frappe.restaurant.minutes_since(table.seated_at));
 			statusContentHtml = `
 				<span class="plaque-id">${table.table_no}</span>
-				<span class="plaque-cap">${table.capacity} ${__('Seats')}</span>
-				<span class="status-occ-label"><i class="fa fa-user"></i> ${namePart} (${guestsCount})</span>
+				<span class="plaque-money">${table.merged_into ? stage.label : order ? frappe.restaurant.money(order.total) : __('Seated')}</span>
+				<span class="plaque-time">${table.merged_into ? '' : time}</span>
 				${nextResBadge}
 			`;
 		} else if (table.status === 'Reserved') {
@@ -1633,14 +1664,23 @@ class FloorManagement {
 	}
 
 	zoom_out() {
-		this.zoom = Math.max(0.55, +(this.zoom - 0.15).toFixed(2));
+		this.zoom = Math.max(0.35, +(this.zoom - 0.15).toFixed(2));
 		this.apply_transform();
 	}
 
 	reset_view() {
-		this.zoom = 1.0;
 		this.panX = 0;
 		this.panY = 0;
+		const canvas = document.getElementById('floor-2d-canvas');
+		const room = document.querySelector('.floor-plan-room');
+		if (!canvas || !room || !room.offsetWidth) {
+			this.zoom = 1;
+		} else {
+			const across = canvas.clientWidth / room.offsetWidth;
+			const down = canvas.clientHeight / room.offsetHeight;
+			// On a phone the whole room is unreadable, so fill the height and let the user swipe sideways.
+			this.zoom = Math.max(0.35, Math.min(1.4, window.innerWidth < 600 ? down : Math.min(across, down)));
+		}
 		this.apply_transform();
 	}
 
@@ -1688,160 +1728,59 @@ class FloorManagement {
 
 		// 1. Current Physical Occupancy Section
 		if (table.status === 'Occupied') {
-			let custName = table.customer || __('Guest Party');
-			let mobileHtml = table.customer_mobile ? `
-				<div class="detail-info-row">
-					<span class="detail-info-label">${__('Mobile')}</span>
-					<span class="detail-info-val">
-						<span class="btn-panel-cust-history" data-cust-id="${table.customer_id || ''}" data-mobile="${table.customer_mobile}" style="cursor: pointer; text-decoration: underline;" title="${__('View Guest History')}">
-							+91 ${table.customer_mobile}
-						</span>
-					</span>
-				</div>
-			` : '';
-
-			let orderInfoHtml = table.order_id ? `
-				<div class="detail-info-row">
-					<span class="detail-info-label">${__('Active Ticket')}</span>
-					<span class="detail-info-val" style="color: #ea580c; font-weight: 700;">${table.order_id}</span>
-				</div>
-				<div class="detail-info-row">
-					<span class="detail-info-label">${__('Order Total')}</span>
-					<span class="detail-info-val" style="color: #0f172a; font-weight: 700;">${table.order_amount || '₹0'}</span>
-				</div>
-			` : `
-				<div class="detail-info-row">
-					<span class="detail-info-label">${__('Order State')}</span>
-					<span class="detail-info-val" style="color: #d97706; font-weight: 600;">
-						<i class="fa fa-clock-o"></i> ${__('Awaiting Order')}
-					</span>
-				</div>
-			`;
-
-			let bookingBadgeHtml = table.current_booking_ref ? `
-				<div class="detail-info-row">
-					<span class="detail-info-label">${__('Booking Ref')}</span>
-					<span class="detail-info-val" style="font-weight: 700; color: #ea580c; font-family: monospace;">
-						<i class="fa fa-ticket"></i> ${table.current_booking_ref}
-					</span>
-				</div>
-			` : `
-				<div class="detail-info-row">
-					<span class="detail-info-label">${__('Seating Type')}</span>
-					<span class="detail-info-val" style="font-weight: 600; color: #059669;">
-						<i class="fa fa-walking"></i> ${__('Walk-in Guests')}
-					</span>
-				</div>
-			`;
-
-			let waiterAlertHtml = table.waiter_request ? `
-				<div class="table-request-banner waiter-request-banner" style="background: #fef3c7; border: 1.5px solid #f59e0b; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; box-shadow: 0 2px 4px rgba(245, 158, 11, 0.15);">
-					<div>
-						<div style="font-weight: 800; color: #92400e; font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
-							<i class="fa fa-bell" style="color: #d97706;"></i> <span>${__('Waiter Assistance Requested')}</span>
-						</div>
-						<div style="font-size: 0.74rem; color: #b45309; margin-top: 2px;">
-							${__('Requested at')} <strong>${table.waiter_request.time_str || table.waiter_request.requested_at}</strong>
-						</div>
-					</div>
-					<button type="button" class="btn btn-xs btn-primary btn-mark-waiter-handled" data-table="${table.table_no}" style="background: #d97706; border-color: #d97706; font-weight: 700; padding: 4px 10px;">
-						<i class="fa fa-check"></i> ${__('Mark handled')}
-					</button>
-				</div>
-			` : '';
-
-			let billAlertHtml = table.bill_request ? `
-				<div class="table-request-banner bill-request-banner" style="background: #eff6ff; border: 1.5px solid #3b82f6; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; box-shadow: 0 2px 4px rgba(59, 130, 246, 0.15);">
-					<div>
-						<div style="font-weight: 800; color: #1e40af; font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
-							<i class="fa fa-file-text-o" style="color: #2563eb;"></i> <span>${__('Bill Requested by Guest')}</span>
-						</div>
-						<div style="font-size: 0.74rem; color: #1d4ed8; margin-top: 2px;">
-							${__('Requested at')} <strong>${table.bill_request.time_str || table.bill_request.requested_at}</strong>
-						</div>
-					</div>
-					<div style="display: flex; gap: 6px;">
-						<button type="button" class="btn btn-xs btn-default btn-view-requested-bill" data-order-id="${table.order_id || (table.bill_request && table.bill_request.order_id) || ''}" style="color: #1e40af; border-color: #93c5fd; font-weight: 700; padding: 4px 8px;">
-							<i class="fa fa-eye"></i> ${__('View Bill')}
-						</button>
-						<button type="button" class="btn btn-xs btn-primary btn-mark-bill-handled" data-table="${table.table_no}" style="background: #2563eb; border-color: #2563eb; font-weight: 700; padding: 4px 10px;">
-							<i class="fa fa-check"></i> ${__('Done')}
-						</button>
-					</div>
-				</div>
-			` : '';
+			const R = frappe.restaurant;
+			const esc = R.esc;
+			const order = this.get_order(table);
+			const batches = (order && order.batches) || [];
+			const joined = (this.data.tables || []).filter(t => t.merged_into === table.table_no);
+			const requests = [
+				table.waiter_request ? `<div class="panel-call call-waiter"><i class="fa fa-bell"></i><span><b>${__('Calling a waiter')}</b>${esc(table.waiter_request.time_str || '')}</span><button type="button" class="btn btn-xs btn-default btn-mark-waiter-handled" data-table="${table.table_no}">${__('Done')}</button></div>` : '',
+				table.bill_request ? `<div class="panel-call call-bill"><i class="fa fa-file-text-o"></i><span><b>${__('Wants the bill')}</b>${esc(table.bill_request.time_str || '')}</span><button type="button" class="btn btn-xs btn-default btn-view-requested-bill" data-order-id="${table.order_id || table.bill_request.order_id || ''}">${__('View')}</button><button type="button" class="btn btn-xs btn-default btn-mark-bill-handled" data-table="${table.table_no}">${__('Done')}</button></div>` : '',
+			].join('');
+			const rounds = batches.map(b => `
+				<div class="panel-round">
+					<div class="panel-round-head"><b>${__('Round {0}', [b.round || 1])}</b><em class="rs-status s-${(b.status || '').toLowerCase()}">${__(b.status)}</em>
+						${b.status === 'Ready' ? `<button type="button" class="btn btn-xs btn-primary btn-panel-served" data-batch="${esc(b.batch_id)}">${__('Mark served')}</button>` : ''}</div>
+					${(b.items || []).map(i => `<div class="panel-dish"><span>${i.qty} &times; ${esc(i.name)}</span><span>${R.money(i.amount != null ? i.amount : i.price * i.qty)}</span></div>`).join('')}
+				</div>`).join('');
 
 			bodyHtml += `
-				<div class="detail-info-card card-occupied">
-					${waiterAlertHtml}
-					${billAlertHtml}
-					<div class="detail-guest-title">
-						<span><i class="fa fa-user-circle" style="color: #ef4444;"></i> ${custName}</span>
-						${table.customer_id ? `<span class="badge badge-light" style="font-size: 0.72rem;">${table.customer_id}</span>` : ''}
-					</div>
-					${bookingBadgeHtml}
-					${mobileHtml}
-					<div class="detail-info-row">
-						<span class="detail-info-label">${__('Seated Guests')}</span>
-						<span class="detail-info-val">${table.guests || table.capacity} ${__('of')} ${table.capacity} ${__('Seats')}</span>
-					</div>
-					<div class="detail-info-row">
-						<span class="detail-info-label">${__('Elapsed Time')}</span>
-						<span class="detail-info-val"><i class="fa fa-clock-o"></i> ${table.seated_time || __('Active')}</span>
-					</div>
-					${orderInfoHtml}
-					<div class="detail-info-row" style="background: #f8fafc; border-radius: 6px; padding: 5px 8px; margin: 6px 0; border: 1.5px dashed #cbd5e1;">
-						<span class="detail-info-label" style="font-weight: 700; color: #1e3a8a;"><i class="fa fa-qrcode"></i> ${__('Visit Passcode')}</span>
-						<span class="detail-info-val" style="font-size: 1.15rem; font-weight: 900; color: #1e3a8a; letter-spacing: 2px; font-family: monospace;">${table.visit_code || '----'}</span>
-					</div>
-					${table.notes ? `
-						<div style="margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed #cbd5e1; font-size: 0.78rem; color: #475569; font-style: italic;">
-							"${table.notes}"
-						</div>
-					` : ''}
+				${requests}
+				<div class="panel-guest">
+					<div><b>${esc(table.customer || __('Guest'))}</b>
+						<span>${__('{0} guests', [table.guests || table.capacity])}${table.customer_mobile ? ` &middot; <a class="btn-panel-cust-history" data-cust-id="${esc(table.customer_id || '')}" data-mobile="${esc(table.customer_mobile)}">${esc(table.customer_mobile)}</a>` : ''}${table.current_booking_ref ? ` &middot; ${esc(table.current_booking_ref)}` : ''}</span></div>
+					<div class="panel-time"><b>${R.duration(R.minutes_since(table.seated_at))}</b><span>${__('seated')}</span></div>
 				</div>
+				${table.notes ? `<p class="panel-notes">${esc(table.notes)}</p>` : ''}
+				${joined.length ? `<p class="panel-joined"><span>${__('Joined with {0}', [joined.map(t => t.table_no).join(', ')])}</span>${joined.map(t => `<button type="button" class="btn btn-xs btn-default btn-panel-separate" data-table="${t.table_no}">${__('Separate {0}', [t.table_no])}</button>`).join('')}</p>` : ''}
+				${table.merged_into ? `<p class="panel-joined"><span>${__('Joined with {0}. Orders and the bill are there.', [table.merged_into])}</span><button type="button" class="btn btn-xs btn-default btn-panel-separate" data-table="${table.table_no}">${__('Separate')}</button></p>` : ''}
+				<div class="panel-rounds">${rounds || (table.merged_into ? '' : `<div class="rs-empty">${R.icon('utensils')}<b>${__('No order yet')}</b><span>${__('They can also order from the table QR code.')}</span></div>`)}</div>
+				<div class="panel-code"><span>${__('Guest passcode for QR ordering')}</span><b>${esc(table.visit_code || '----')}</b></div>
 			`;
 
-			let orderBtnText = table.order_id ? __('+ Add Items') : __('Start Order');
-			actionsHtml = `
+			const can_pay = order && ['Served', 'Billed'].includes(order.status) && R.can('billing');
+			const main_actions = table.merged_into ? '' : `
+				${order ? `<div class="panel-total"><span>${__('Total with GST')}</span><b>${R.money(order.total)}</b></div>` : ''}
 				<div class="actions-row-2">
-					<button type="button" class="btn-action-primary btn-panel-order" style="background: #ea580c; border-color: #ea580c;">
-						<i class="fa fa-cutlery"></i> ${orderBtnText}
-					</button>
-					<button type="button" class="btn-action-primary btn-panel-manage">
-						<i class="fa fa-sliders"></i> ${__('Manage Table')}
-					</button>
-				</div>
-				<div class="actions-row-2">
-					<button type="button" class="btn-action-secondary btn-panel-release" style="color: #dc2626; border-color: #fca5a5;">
-						<i class="fa fa-sign-out"></i> ${__('Release Table')}
-					</button>
-					<button type="button" class="btn-action-secondary btn-panel-transfer" title="${__('Transfer seating and orders to another table')}">
-						<i class="fa fa-exchange"></i> ${__('Transfer Table')}
-					</button>
-				</div>
-				<div class="actions-row-2">
-					<button type="button" class="btn-action-secondary btn-panel-qr" title="${__('Preview or Print Table QR Stand Card')}">
-						<i class="fa fa-qrcode"></i> ${__('Table QR Stand')}
-					</button>
-					${table.order_id ? `
-						<button type="button" class="btn-action-secondary btn-panel-bill" title="${__('Print Bill / Receipt')}">
-							<i class="fa fa-print"></i> ${__('Bill / Receipt')}
-						</button>
-					` : `
-						<button type="button" class="btn-action-secondary btn-panel-cust-history" data-cust-id="${table.customer_id || ''}" data-mobile="${table.customer_mobile || ''}">
-							<i class="fa fa-history"></i> ${__('Guest History')}
-						</button>
-					`}
-				</div>
-			`;
+					<button type="button" class="rs-btn ${can_pay ? '' : 'primary'} btn-panel-order">${R.icon('plus')}${order ? __('Add dishes') : __('Take order')}</button>
+					${order ? `<button type="button" class="rs-btn ${can_pay ? 'primary' : ''} btn-panel-pay" ${can_pay ? '' : `disabled title="${__('Serve every round first')}"`}>${R.icon('wallet')}${__('Payment')}</button>` : `<button type="button" class="rs-btn btn-panel-release">${R.icon('log-out')}${__('Release')}</button>`}
+				</div>`;
+			const tool = (cls, icon, label) => `<button type="button" class="${cls}">${R.icon(icon)}<span>${label}</span></button>`;
+			actionsHtml = `${main_actions}<div class="panel-tools">
+				${tool('btn-panel-manage', 'pencil', __('Edit'))}
+				${table.merged_into ? '' : tool('btn-panel-transfer', 'arrow-left-right', __('Move'))}
+				${table.merged_into ? '' : tool('btn-panel-merge', 'combine', __('Join'))}
+				${tool('btn-panel-qr', 'qr-code', __('QR'))}
+				${order ? tool('btn-panel-bill', 'printer', __('Bill')) : tool('btn-panel-cust-history', 'history', __('History'))}
+				${order ? tool('btn-panel-release', 'log-out', __('Release')) : ''}
+			</div>`;
 
 		} else {
 			// Available Table
 			bodyHtml += `
 				<div class="detail-info-card card-available">
-					<div style="display: flex; align-items: center; gap: 8px; color: #166534; font-weight: 700; font-size: 0.95rem; margin-bottom: 0.5rem;">
-						<i class="fa fa-check-circle" style="color: #16a34a; font-size: 1.1rem;"></i>
+					<div style="display: flex; align-items: center; gap: 8px; color: var(--rs-ok-ink); font-weight: 700; font-size: 0.95rem; margin-bottom: 0.5rem;">
+						<i class="fa fa-check-circle" style="color: var(--rs-ok); font-size: 1.1rem;"></i>
 						<span>${__('Available now • Ready for guests')}</span>
 					</div>
 					<div class="detail-info-row">
@@ -1861,11 +1800,11 @@ class FloorManagement {
 
 			actionsHtml = `
 				<div class="actions-row-2">
-					<button type="button" class="btn-action-primary btn-panel-seat-walkin" style="background: #059669; border-color: #059669;">
+					<button type="button" class="btn-action-primary btn-panel-seat-walkin" style="background: var(--rs-ok-ink); border-color: var(--rs-ok-ink);">
 						<i class="fa fa-user-plus"></i> ${__('Seat Walk-in')}
 					</button>
 					${table.next_reservation ? `
-						<button type="button" class="btn-action-primary btn-panel-checkin-next" data-ref="${table.next_reservation.booking_ref}" style="background: #ea580c; border-color: #ea580c;">
+						<button type="button" class="btn-action-primary btn-panel-checkin-next" data-ref="${table.next_reservation.booking_ref}" style="background: var(--rs-accent); border-color: var(--rs-accent);">
 							<i class="fa fa-check"></i> ${__('Check In')} (${table.next_reservation.booking_time})
 						</button>
 					` : `
@@ -1878,7 +1817,7 @@ class FloorManagement {
 					<button type="button" class="btn-action-secondary btn-panel-qr" title="${__('Preview or Print Table QR Stand Card')}">
 						<i class="fa fa-qrcode"></i> ${__('Table QR Stand')}
 					</button>
-					<button type="button" class="btn-action-secondary btn-panel-order" style="border-color: #cbd5e1;">
+					<button type="button" class="btn-action-secondary btn-panel-order" style="border-color: var(--rs-line-2);">
 						<i class="fa fa-cutlery"></i> ${__('Start Order')}
 					</button>
 				</div>
@@ -1889,21 +1828,21 @@ class FloorManagement {
 		let upcomingList = table.upcoming_reservations || [];
 		if (upcomingList.length > 0) {
 			let resCards = upcomingList.map(r => `
-				<div class="upcoming-res-card" style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 0.75rem; margin-bottom: 0.6rem;">
+				<div class="upcoming-res-card" style="background: var(--rs-accent-soft); border: 1px solid var(--rs-accent-line); border-radius: 8px; padding: 0.75rem; margin-bottom: 0.6rem;">
 					<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
-						<span style="font-weight: 800; font-size: 0.95rem; color: #9a3412;"><i class="fa fa-clock-o"></i> ${r.booking_time}</span>
-						<span style="font-family: monospace; font-size: 0.75rem; font-weight: 700; color: #ea580c; background: #ffedd5; padding: 2px 6px; border-radius: 4px;">${r.booking_ref}</span>
+						<span style="font-weight: 800; font-size: 0.95rem; color: var(--rs-accent-ink);"><i class="fa fa-clock-o"></i> ${r.booking_time}</span>
+						<span style="font-family: monospace; font-size: 0.75rem; font-weight: 700; color: var(--rs-accent-ink); background: var(--rs-accent-soft); padding: 2px 6px; border-radius: 4px;">${r.booking_ref}</span>
 					</div>
-					<div style="font-size: 0.85rem; font-weight: 600; color: #0f172a; margin-bottom: 0.2rem;">
-						<i class="fa fa-user-circle"></i> ${r.customer_name} &bull; <span style="color: #475569;">${r.party_size} ${__('Guests')}</span>
+					<div style="font-size: 0.85rem; font-weight: 600; color: var(--rs-ink); margin-bottom: 0.2rem;">
+						<i class="fa fa-user-circle"></i> ${r.customer_name} &bull; <span style="color: var(--rs-ink-2);">${r.party_size} ${__('Guests')}</span>
 					</div>
-					${r.customer_mobile ? `<div style="font-size: 0.78rem; color: #64748b; margin-bottom: 0.35rem;"><i class="fa fa-phone"></i> +91 ${r.customer_mobile}</div>` : ''}
-					${r.notes ? `<div style="font-size: 0.75rem; font-style: italic; color: #78350f; margin-bottom: 0.4rem;">"${r.notes}"</div>` : ''}
+					${r.customer_mobile ? `<div style="font-size: 0.78rem; color: var(--rs-muted); margin-bottom: 0.35rem;"><i class="fa fa-phone"></i> +91 ${r.customer_mobile}</div>` : ''}
+					${r.notes ? `<div style="font-size: 0.75rem; font-style: italic; color: var(--rs-warn-ink); margin-bottom: 0.4rem;">"${r.notes}"</div>` : ''}
 					<div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
-						<button type="button" class="btn btn-xs btn-primary btn-checkin-res" data-table="${table.table_no}" data-ref="${r.booking_ref}" data-time="${r.booking_time}" data-name="${r.customer_name}" style="background: #ea580c; border-color: #ea580c; font-weight: 600;">
+						<button type="button" class="btn btn-xs btn-primary btn-checkin-res" data-table="${table.table_no}" data-ref="${r.booking_ref}" data-time="${r.booking_time}" data-name="${r.customer_name}" style="background: var(--rs-accent); border-color: var(--rs-accent); font-weight: 600;">
 							<i class="fa fa-check"></i> ${__('Check In')}
 						</button>
-						<button type="button" class="btn btn-xs btn-default btn-cancel-res" data-table="${table.table_no}" data-ref="${r.booking_ref}" data-name="${r.customer_name}" data-time="${r.booking_time}" style="color: #ef4444; font-weight: 600;">
+						<button type="button" class="btn btn-xs btn-default btn-cancel-res" data-table="${table.table_no}" data-ref="${r.booking_ref}" data-name="${r.customer_name}" data-time="${r.booking_time}" style="color: var(--rs-bad); font-weight: 600;">
 							<i class="fa fa-times"></i> ${__('Cancel')}
 						</button>
 					</div>
@@ -1912,29 +1851,29 @@ class FloorManagement {
 
 			bodyHtml += `
 				<div class="detail-reservations-section" style="margin-top: 1rem;">
-					<div style="font-size: 0.8rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem; display: flex; align-items: center; justify-content: space-between;">
-						<span><i class="fa fa-calendar-check-o" style="color: #ea580c;"></i> ${__('Upcoming Bookings Today')}</span>
-						<span class="badge badge-light" style="font-weight: 700; color: #ea580c; background: #fff7ed; border: 1px solid #fed7aa;">${upcomingList.length}</span>
+					<div style="font-size: 0.8rem; font-weight: 700; color: var(--rs-ink-2); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem; display: flex; align-items: center; justify-content: space-between;">
+						<span><i class="fa fa-calendar-check-o" style="color: var(--rs-accent-ink);"></i> ${__('Upcoming Bookings Today')}</span>
+						<span class="badge badge-light" style="font-weight: 700; color: var(--rs-accent-ink); background: var(--rs-accent-soft); border: 1px solid var(--rs-accent-line);">${upcomingList.length}</span>
 					</div>
 					${resCards}
 				</div>
 			`;
 		} else {
 			bodyHtml += `
-				<div style="margin-top: 0.85rem; padding: 0.5rem 0.75rem; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 6px; font-size: 0.78rem; color: #64748b; display: flex; align-items: center; gap: 6px;">
+				<div style="margin-top: 0.85rem; padding: 0.5rem 0.75rem; background: var(--rs-sunken); border: 1px dashed var(--rs-line-2); border-radius: 6px; font-size: 0.78rem; color: var(--rs-muted); display: flex; align-items: center; gap: 6px;">
 					<i class="fa fa-calendar-o"></i> ${__('No upcoming reservations for this table today.')}
 				</div>
 			`;
 		}
 
 		let html = `
-			<div class="detail-panel-header">
+			<div class="detail-panel-header stage-${this.table_stage(table).key}">
 				<div class="detail-table-title-row">
 					<span class="detail-table-number">${table.table_no}</span>
-					<span class="${statusBadgeClass}">${__(table.status)}</span>
+					<span class="panel-stage"><i class="stage-dot stage-${this.table_stage(table).key}"></i>${this.table_stage(table).label}</span>
 				</div>
 				<div class="detail-table-area">
-					<i class="fa fa-map-marker" style="color: #ea580c;"></i> ${table.area}
+					<i class="fa fa-map-marker" style="color: var(--rs-accent-ink);"></i> ${table.area}
 				</div>
 				<div class="detail-table-badges">
 					<span class="badge-spec"><i class="fa fa-user"></i> ${table.capacity} ${__('Seats')}</span>
@@ -1957,6 +1896,26 @@ class FloorManagement {
 	// =========================================================================
 	// Table Transfer Modal
 	// =========================================================================
+	open_merge_dialog(table) {
+		const others = (this.data.tables || []).filter(t => t.table_no !== table.table_no && t.area === table.area && !t.merged_into && t.status !== 'Reserved');
+		const dialog = new frappe.ui.Dialog({
+			title: __('Join another table to {0}', [table.table_no]),
+			fields: [{
+				fieldname: 'other', fieldtype: 'Select', reqd: 1, label: __('Table'),
+				options: others.map(t => ({ value: t.table_no, label: `${t.table_no} · ${t.status === 'Occupied' ? t.customer || __('Seated') : __('Free, {0} seats', [t.capacity])}` })),
+				description: __('Both tables share one order and one bill, kept on {0}.', [table.table_no]),
+			}],
+			primary_action_label: __('Join tables'),
+			primary_action: async v => {
+				await frappe.restaurant.api('merge_tables', { main_table: table.table_no, other_table: v.other });
+				dialog.hide();
+				frappe.restaurant.toast(__('{0} joined to {1}', [v.other, table.table_no]));
+				this.refresh();
+			},
+		});
+		dialog.show();
+	}
+
 	open_table_transfer_dialog(table) {
 		let me = this;
 		let allTables = (this.data && this.data.tables) ? this.data.tables : [];
@@ -1979,11 +1938,11 @@ class FloorManagement {
 					fieldtype: 'HTML',
 					fieldname: 'transfer_summary',
 					options: `
-						<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.85rem; margin-bottom: 1rem;">
-							<div style="font-weight: 700; font-size: 0.95rem; color: #0f172a; margin-bottom: 0.35rem;">
-								<i class="fa fa-arrow-right" style="color: #ea580c;"></i> ${__('Transfer Source:')} <strong>${table.table_no}</strong> (${table.area})
+						<div style="background: var(--rs-sunken); border: 1px solid var(--rs-line); border-radius: 8px; padding: 0.85rem; margin-bottom: 1rem;">
+							<div style="font-weight: 700; font-size: 0.95rem; color: var(--rs-ink); margin-bottom: 0.35rem;">
+								<i class="fa fa-arrow-right" style="color: var(--rs-accent-ink);"></i> ${__('Transfer Source:')} <strong>${table.table_no}</strong> (${table.area})
 							</div>
-							<div style="font-size: 0.82rem; color: #475569; display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; margin-top: 0.5rem;">
+							<div style="font-size: 0.82rem; color: var(--rs-ink-2); display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; margin-top: 0.5rem;">
 								<div><strong>${__('Guest Party:')}</strong> ${table.customer || __('Guest Party')}</div>
 								<div><strong>${__('Guests:')}</strong> ${table.guests || table.capacity} seated</div>
 								<div><strong>${__('Active Ticket:')}</strong> ${table.order_id || __('None')}</div>
@@ -2065,11 +2024,11 @@ class FloorManagement {
 			<div class="table-dialog-summary">
 				<div class="table-dialog-info-left">
 					<div class="table-dialog-num" style="display: flex; align-items: baseline; gap: 0.5rem;">
-						<span style="font-weight: 800; font-size: 1.25rem; color: #0f172a;">${table.table_no}</span>
-						<span class="badge badge-light" style="font-size: 0.75rem; font-weight: 600; background: #f1f5f9; color: #475569; padding: 2px 7px; border-radius: 4px; border: 1px solid #cbd5e1;">${table.capacity} ${__('Seats')}</span>
-						<span class="badge badge-light" style="font-size: 0.75rem; font-weight: 600; background: #f1f5f9; color: #475569; padding: 2px 7px; border-radius: 4px; border: 1px solid #cbd5e1;">${table.shape || 'Rectangular'}</span>
+						<span style="font-weight: 800; font-size: 1.25rem; color: var(--rs-ink);">${table.table_no}</span>
+						<span class="badge badge-light" style="font-size: 0.75rem; font-weight: 600; background: var(--rs-sunken-2); color: var(--rs-ink-2); padding: 2px 7px; border-radius: 4px; border: 1px solid var(--rs-line-2);">${table.capacity} ${__('Seats')}</span>
+						<span class="badge badge-light" style="font-size: 0.75rem; font-weight: 600; background: var(--rs-sunken-2); color: var(--rs-ink-2); padding: 2px 7px; border-radius: 4px; border: 1px solid var(--rs-line-2);">${table.shape || 'Rectangular'}</span>
 					</div>
-					<div class="table-dialog-area"><i class="fa fa-map-marker" style="color: #ea580c;"></i> ${table.area}</div>
+					<div class="table-dialog-area"><i class="fa fa-map-marker" style="color: var(--rs-accent-ink);"></i> ${table.area}</div>
 				</div>
 				<div>
 					<span class="table-status-pill status-pill-${table.status.toLowerCase()}">
@@ -2097,11 +2056,11 @@ class FloorManagement {
 			header_html += `
 				<div class="table-reserved-preview">
 					<div style="font-weight: 600; font-size: 1rem; margin-bottom: 0.35rem; display: flex; justify-content: space-between; align-items: center;">
-						<span><i class="fa fa-bookmark" style="color: #d97706;"></i> ${table.customer || __('Reserved Party')}</span>
+						<span><i class="fa fa-bookmark" style="color: var(--rs-warn-ink);"></i> ${table.customer || __('Reserved Party')}</span>
 						${table.customer_id ? `<span class="badge badge-light" style="font-size: 0.72rem;">${table.customer_id}</span>` : ''}
 					</div>
 					${table.customer_mobile ? `<div><strong>${__('Mobile:')}</strong> +91 ${table.customer_mobile}</div>` : ''}
-					${table.reservation_id ? `<div><strong>${__('Booking Ref:')}</strong> <span style="font-family: monospace; color: #ea580c; font-weight: 700;">${table.reservation_id}</span></div>` : ''}
+					${table.reservation_id ? `<div><strong>${__('Booking Ref:')}</strong> <span style="font-family: monospace; color: var(--rs-accent-ink); font-weight: 700;">${table.reservation_id}</span></div>` : ''}
 					<div><strong>${__('Reservation Time:')}</strong> ${table.reservation_time || __('Today')}</div>
 					<div><strong>${__('Party Size:')}</strong> ${table.guests || table.capacity} guests</div>
 					${table.notes ? `<div style="margin-top: 0.4rem; font-style: italic;">"${table.notes}"</div>` : ''}
@@ -2126,9 +2085,9 @@ class FloorManagement {
 					fieldtype: 'HTML',
 					fieldname: 'upcoming_notice_html',
 					options: `
-						<div class="alert alert-warning" style="background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; padding: 0.6rem 0.75rem; border-radius: 6px; margin-bottom: 0.75rem; font-size: 0.82rem;">
+						<div class="alert alert-warning" style="background: var(--rs-accent-soft); border: 1px solid var(--rs-accent-line); color: var(--rs-accent-ink); padding: 0.6rem 0.75rem; border-radius: 6px; margin-bottom: 0.75rem; font-size: 0.82rem;">
 							<i class="fa fa-clock-o"></i> <strong>${__('Upcoming Confirmed Reservation:')}</strong> ${table.next_reservation.booking_time} for <strong>${table.next_reservation.customer_name}</strong> (${table.next_reservation.party_size} ${__('guests')}).<br>
-							<span style="font-size: 0.76rem; color: #b45309;">${__('Seating this walk-in party will preserve all upcoming reservations on this table.')}</span>
+							<span style="font-size: 0.76rem; color: var(--rs-warn-ink);">${__('Seating this walk-in party will preserve all upcoming reservations on this table.')}</span>
 						</div>
 					`
 				});
@@ -2260,7 +2219,7 @@ class FloorManagement {
 					last_looked_up_mobile = clean;
 
 					$status_wrapper.html(`
-						<div style="font-size: 0.8rem; color: #64748b; padding: 0.25rem 0;">
+						<div style="font-size: 0.8rem; color: var(--rs-muted); padding: 0.25rem 0;">
 							<i class="fa fa-spinner fa-spin"></i> ${__('Searching customer registry...')}
 						</div>
 					`);
@@ -2292,14 +2251,14 @@ class FloorManagement {
 								$name_input.prop('readonly', false);
 
 								$status_wrapper.html(`
-									<div class="customer-lookup-status returning-guest" style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 0.5rem 0.75rem; margin-top: 0.25rem; font-size: 0.82rem; color: #166534;">
+									<div class="customer-lookup-status returning-guest" style="background: var(--rs-ok-soft); border: 1px solid var(--rs-ok-line); border-radius: 6px; padding: 0.5rem 0.75rem; margin-top: 0.25rem; font-size: 0.82rem; color: var(--rs-ok-ink);">
 										<div style="font-weight: 600; display: flex; justify-content: space-between; align-items: center;">
-											<span><i class="fa fa-check-circle" style="color: #16a34a;"></i> ${__('Returning Guest')}: <strong>${c.name}</strong> (${c.customer_id})</span>
+											<span><i class="fa fa-check-circle" style="color: var(--rs-ok);"></i> ${__('Returning Guest')}: <strong>${c.name}</strong> (${c.customer_id})</span>
 											<button type="button" class="btn btn-xs btn-default btn-lookup-history" data-cust-id="${c.customer_id}">
 												<i class="fa fa-history"></i> ${__('View History')}
 											</button>
 										</div>
-										<div style="font-size: 0.76rem; color: #15803d; margin-top: 0.25rem;">
+										<div style="font-size: 0.76rem; color: var(--rs-ok-ink); margin-top: 0.25rem;">
 											<span><i class="fa fa-calendar-check-o"></i> ${c.total_visits} ${__('Visits')}</span> &bull; 
 											<span><i class="fa fa-inr"></i> ${__('Total Spent')}: ${c.formatted_spent}</span> &bull; 
 											<span>${__('Last Visit')}: ${c.last_visit || __('Recently')}</span>
@@ -2321,8 +2280,8 @@ class FloorManagement {
 								$name_input.prop('readonly', false);
 
 								$status_wrapper.html(`
-									<div class="customer-lookup-status new-guest" style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 0.5rem 0.75rem; margin-top: 0.25rem; font-size: 0.82rem; color: #9a3412;">
-										<div><i class="fa fa-user-plus" style="color: #ea580c;"></i> <strong>${__('New Guest Registration')}:</strong> ${__('Mobile')} ${clean} ${__('is not in the registry. Enter guest name below.')}</div>
+									<div class="customer-lookup-status new-guest" style="background: var(--rs-accent-soft); border: 1px solid var(--rs-accent-line); border-radius: 6px; padding: 0.5rem 0.75rem; margin-top: 0.25rem; font-size: 0.82rem; color: var(--rs-accent-ink);">
+										<div><i class="fa fa-user-plus" style="color: var(--rs-accent-ink);"></i> <strong>${__('New Guest Registration')}:</strong> ${__('Mobile')} ${clean} ${__('is not in the registry. Enter guest name below.')}</div>
 									</div>
 								`);
 
@@ -2343,7 +2302,7 @@ class FloorManagement {
 					}
 					if (clean.length > 0) {
 						$status_wrapper.html(`
-							<div style="font-size: 0.78rem; color: #64748b; margin-top: 0.2rem;">
+							<div style="font-size: 0.78rem; color: var(--rs-muted); margin-top: 0.2rem;">
 								<i class="fa fa-info-circle"></i> ${__('Enter 10 digits for instant customer lookup')} (${clean.length}/10)
 							</div>
 						`);
@@ -2378,7 +2337,7 @@ class FloorManagement {
 					last_looked_up_mobile = '';
 					if (clean.length > 0) {
 						$status_wrapper.html(`
-							<div style="font-size: 0.78rem; color: #64748b; margin-top: 0.2rem;">
+							<div style="font-size: 0.78rem; color: var(--rs-muted); margin-top: 0.2rem;">
 								<i class="fa fa-info-circle"></i> ${__('Enter 10 digits for instant customer lookup')} (${clean.length}/10)
 							</div>
 						`);
@@ -2682,12 +2641,12 @@ class FloorManagement {
 				let favs = hist.favorite_dishes || [];
 
 				let favsHtml = favs.length
-					? favs.map(f => `<span class="badge badge-light" style="font-size: 0.78rem; padding: 4px 8px; margin-right: 5px; margin-bottom: 5px; background: #f8fafc; border: 1px solid #e2e8f0;"><i class="fa fa-cutlery" style="color: #ea580c;"></i> ${f.name} <strong style="color: #0f172a;">(${f.count}x)</strong></span>`).join('')
-					: `<span style="color: #64748b; font-size: 0.8rem;">${__('No order history yet')}</span>`;
+					? favs.map(f => `<span class="badge badge-light" style="font-size: 0.78rem; padding: 4px 8px; margin-right: 5px; margin-bottom: 5px; background: var(--rs-sunken); border: 1px solid var(--rs-line);"><i class="fa fa-cutlery" style="color: var(--rs-accent-ink);"></i> ${f.name} <strong style="color: var(--rs-ink);">(${f.count}x)</strong></span>`).join('')
+					: `<span style="color: var(--rs-muted); font-size: 0.8rem;">${__('No order history yet')}</span>`;
 
 				let ordersHtml = '';
 				if (orders.length === 0) {
-					ordersHtml = `<tr><td colspan="8" style="text-align: center; color: #64748b; padding: 1rem;">${__('No past orders found.')}</td></tr>`;
+					ordersHtml = `<tr><td colspan="8" style="text-align: center; color: var(--rs-muted); padding: 1rem;">${__('No past orders found.')}</td></tr>`;
 				} else {
 					orders.forEach(o => {
 						let isPaid = o.payment_status === 'Paid';
@@ -2699,7 +2658,7 @@ class FloorManagement {
 								<td style="text-align: center;">${(o.items || []).reduce((acc, it) => acc + (it.qty || 1), 0)}</td>
 								<td style="text-align: right; font-weight: 600;">${o.formatted_amount || ('₹' + o.total)}</td>
 								<td style="text-align: center;"><span class="badge badge-light">${o.status}</span></td>
-								<td style="text-align: center;"><span style="font-weight: 600; color: ${isPaid ? '#059669' : '#ea580c'};">${o.payment_status || 'Unpaid'}</span></td>
+								<td style="text-align: center;"><span style="font-weight: 600; color: ${isPaid ? 'var(--rs-ok-ink)' : 'var(--rs-accent)'};">${o.payment_status || 'Unpaid'}</span></td>
 								<td style="text-align: center;">
 									<button type="button" class="btn btn-xs btn-default btn-view-hist-receipt" data-order-id="${o.order_id}">
 										<i class="fa fa-file-text-o"></i> ${__('Bill')}
@@ -2712,47 +2671,47 @@ class FloorManagement {
 
 				let html = `
 					<div class="cust-history-wrapper" style="font-size: 0.88rem;">
-						<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; margin-bottom: 1.25rem;">
+						<div style="background: var(--rs-sunken); border: 1px solid var(--rs-line); border-radius: 8px; padding: 1rem; margin-bottom: 1.25rem;">
 							<div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
 								<div>
-									<h3 style="margin: 0; font-size: 1.2rem; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 0.5rem;">
-										<i class="fa fa-user-circle" style="color: #ea580c;"></i> ${cust.name}
+									<h3 style="margin: 0; font-size: 1.2rem; font-weight: 700; color: var(--rs-ink); display: flex; align-items: center; gap: 0.5rem;">
+										<i class="fa fa-user-circle" style="color: var(--rs-accent-ink);"></i> ${cust.name}
 										<span class="badge badge-info" style="font-size: 0.75rem; vertical-align: middle;">${cust.customer_id}</span>
 									</h3>
-									<div style="color: #64748b; font-size: 0.85rem; margin-top: 0.25rem;">
+									<div style="color: var(--rs-muted); font-size: 0.85rem; margin-top: 0.25rem;">
 										<i class="fa fa-phone"></i> +91 ${cust.mobile} &bull; 
 										<i class="fa fa-calendar-o"></i> ${__('Registered')}: ${cust.created_at ? cust.created_at.split(' ')[0] : '2026-10-15'}
 									</div>
 								</div>
 								<div style="text-align: right;">
-									<span class="badge" style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 4px 8px; font-weight: 600;">
+									<span class="badge" style="background: var(--rs-ok-soft); color: var(--rs-ok-ink); border: 1px solid var(--rs-ok-line); padding: 4px 8px; font-weight: 600;">
 										<i class="fa fa-check-circle"></i> ${__('Verified Guest')}
 									</span>
-									<div style="font-size: 0.78rem; color: #64748b; margin-top: 0.25rem;">
+									<div style="font-size: 0.78rem; color: var(--rs-muted); margin-top: 0.25rem;">
 										${__('Last Visit')}: <strong>${cust.last_visit || __('Today')}</strong>
 									</div>
 								</div>
 							</div>
 
 							<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 1rem;">
-								<div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
-									<div style="font-size: 0.75rem; color: #64748b; text-transform: uppercase;">${__('Total Visits')}</div>
-									<div style="font-size: 1.3rem; font-weight: 700; color: #ea580c; margin-top: 0.15rem;">${cust.total_visits || 1}</div>
+								<div style="background: var(--rs-surface); border: 1px solid var(--rs-line); border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
+									<div style="font-size: 0.75rem; color: var(--rs-muted); text-transform: uppercase;">${__('Total Visits')}</div>
+									<div style="font-size: 1.3rem; font-weight: 700; color: var(--rs-accent-ink); margin-top: 0.15rem;">${cust.total_visits || 1}</div>
 								</div>
-								<div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
-									<div style="font-size: 0.75rem; color: #64748b; text-transform: uppercase;">${__('Lifetime Orders')}</div>
-									<div style="font-size: 1.3rem; font-weight: 700; color: #059669; margin-top: 0.15rem;">${hist.total_orders || 0}</div>
+								<div style="background: var(--rs-surface); border: 1px solid var(--rs-line); border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
+									<div style="font-size: 0.75rem; color: var(--rs-muted); text-transform: uppercase;">${__('Lifetime Orders')}</div>
+									<div style="font-size: 1.3rem; font-weight: 700; color: var(--rs-ok-ink); margin-top: 0.15rem;">${hist.total_orders || 0}</div>
 								</div>
-								<div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
-									<div style="font-size: 0.75rem; color: #64748b; text-transform: uppercase;">${__('Total Spend')}</div>
-									<div style="font-size: 1.3rem; font-weight: 700; color: #0f172a; margin-top: 0.15rem;">${hist.formatted_total_spent}</div>
+								<div style="background: var(--rs-surface); border: 1px solid var(--rs-line); border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
+									<div style="font-size: 0.75rem; color: var(--rs-muted); text-transform: uppercase;">${__('Total Spend')}</div>
+									<div style="font-size: 1.3rem; font-weight: 700; color: var(--rs-ink); margin-top: 0.15rem;">${hist.formatted_total_spent}</div>
 								</div>
 							</div>
 						</div>
 
 						<div style="margin-bottom: 1.25rem;">
-							<h4 style="margin: 0 0 0.5rem 0; font-size: 0.92rem; font-weight: 700; color: #0f172a;">
-								<i class="fa fa-heart" style="color: #ef4444;"></i> ${__('Favorite Dishes')}
+							<h4 style="margin: 0 0 0.5rem 0; font-size: 0.92rem; font-weight: 700; color: var(--rs-ink);">
+								<i class="fa fa-heart" style="color: var(--rs-bad);"></i> ${__('Favorite Dishes')}
 							</h4>
 							<div style="display: flex; flex-wrap: wrap;">
 								${favsHtml}
@@ -2760,12 +2719,12 @@ class FloorManagement {
 						</div>
 
 						<div>
-							<h4 style="margin: 0 0 0.5rem 0; font-size: 0.92rem; font-weight: 700; color: #0f172a;">
-								<i class="fa fa-list-alt" style="color: #ea580c;"></i> ${__('Order History')}
+							<h4 style="margin: 0 0 0.5rem 0; font-size: 0.92rem; font-weight: 700; color: var(--rs-ink);">
+								<i class="fa fa-list-alt" style="color: var(--rs-accent-ink);"></i> ${__('Order History')}
 							</h4>
 							<div class="table-responsive" style="max-height: 240px; overflow-y: auto;">
 								<table class="table table-bordered table-hover" style="font-size: 0.82rem; margin: 0;">
-									<thead style="background: #f8fafc; position: sticky; top: 0; z-index: 2;">
+									<thead style="background: var(--rs-sunken); position: sticky; top: 0; z-index: 2;">
 										<tr>
 											<th>${__('Order ID')}</th>
 											<th>${__('Table')}</th>
@@ -2830,11 +2789,11 @@ class FloorManagement {
 						${b.receipt_html}
 					</div>
 				` : `
-					<div class="receipt-printable-container" style="max-width: 360px; margin: 0 auto; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 1.25rem; font-family: monospace; font-size: 0.85rem; color: #0f172a;">
-						<div style="text-align: center; border-bottom: 1px dashed #cbd5e1; padding-bottom: 0.75rem; margin-bottom: 0.75rem;">
+					<div class="receipt-printable-container" style="max-width: 360px; margin: 0 auto; background: var(--rs-surface); border: 1px dashed var(--rs-line-2); border-radius: 8px; padding: 1.25rem; font-family: monospace; font-size: 0.85rem; color: var(--rs-ink);">
+						<div style="text-align: center; border-bottom: 1px dashed var(--rs-line-2); padding-bottom: 0.75rem; margin-bottom: 0.75rem;">
 							<div style="font-size: 1.15rem; font-weight: 800; letter-spacing: 0.05em;">${b.restaurant_name || (b.restaurant && b.restaurant.name) || 'RESTROSPHERE'}</div>
-							<div style="font-size: 0.75rem; color: #64748b;">${b.address || (b.restaurant && b.restaurant.address) || ''}</div>
-							<div style="font-size: 0.75rem; color: #64748b;">GSTIN: ${b.gstin || (b.restaurant && b.restaurant.gstin) || ''} &bull; Ph: ${b.phone || (b.restaurant && b.restaurant.phone) || ''}</div>
+							<div style="font-size: 0.75rem; color: var(--rs-muted);">${b.address || (b.restaurant && b.restaurant.address) || ''}</div>
+							<div style="font-size: 0.75rem; color: var(--rs-muted);">GSTIN: ${b.gstin || (b.restaurant && b.restaurant.gstin) || ''} &bull; Ph: ${b.phone || (b.restaurant && b.restaurant.phone) || ''}</div>
 						</div>
 						<div style="font-size: 0.8rem; margin-bottom: 0.75rem;">
 							<div style="display: flex; justify-content: space-between;"><span>${__('Bill No:')}</span><strong>${b.bill_no}</strong></div>
@@ -2844,9 +2803,9 @@ class FloorManagement {
 							<div style="display: flex; justify-content: space-between;"><span>${__('Guest:')}</span><strong>${b.customer_name || b.customer || 'Guest'}</strong></div>
 							${b.customer_mobile ? `<div style="display: flex; justify-content: space-between;"><span>${__('Mobile:')}</span><span>+91 ${b.customer_mobile}</span></div>` : ''}
 						</div>
-						<table style="width: 100%; border-top: 1px dashed #cbd5e1; border-bottom: 1px dashed #cbd5e1; margin-bottom: 0.75rem; font-size: 0.8rem;">
+						<table style="width: 100%; border-top: 1px dashed var(--rs-line-2); border-bottom: 1px dashed var(--rs-line-2); margin-bottom: 0.75rem; font-size: 0.8rem;">
 							<thead>
-								<tr style="border-bottom: 1px dashed #e2e8f0; font-weight: 700;">
+								<tr style="border-bottom: 1px dashed var(--rs-line); font-weight: 700;">
 									<th style="padding: 4px 0; text-align: left;">Item</th>
 									<th style="padding: 4px 0; text-align: center;">Qty</th>
 									<th style="padding: 4px 0; text-align: right;">Rate</th>
@@ -2862,11 +2821,11 @@ class FloorManagement {
 							<div style="display: flex; justify-content: space-between; margin-bottom: 2px;"><span>CGST (2.5%):</span><span>${b.formatted_cgst || b.cgst}</span></div>
 							<div style="display: flex; justify-content: space-between; margin-bottom: 2px;"><span>SGST (2.5%):</span><span>${b.formatted_sgst || b.sgst}</span></div>
 							<div style="display: flex; justify-content: space-between; margin-bottom: 2px;"><span>Service Charge (5%):</span><span>${b.formatted_service_charge || b.service_charge || '₹0'}</span></div>
-							<div style="display: flex; justify-content: space-between; font-weight: 800; font-size: 1rem; border-top: 1px solid #0f172a; padding-top: 4px; margin-top: 4px;">
+							<div style="display: flex; justify-content: space-between; font-weight: 800; font-size: 1rem; border-top: 1px solid var(--rs-ink); padding-top: 4px; margin-top: 4px;">
 								<span>TOTAL:</span><span>${b.formatted_total || b.grand_total || b.total}</span>
 							</div>
 						</div>
-						<div style="text-align: center; border-top: 1px dashed #cbd5e1; padding-top: 0.5rem; font-size: 0.75rem; color: #64748b;">
+						<div style="text-align: center; border-top: 1px dashed var(--rs-line-2); padding-top: 0.5rem; font-size: 0.75rem; color: var(--rs-muted);">
 							<div>Payment: <strong>${b.payment_status}</strong> via ${b.payment_method}</div>
 							<div style="margin-top: 4px;">Thank you for dining with us!</div>
 						</div>
@@ -2977,7 +2936,7 @@ class FloorManagement {
 								margin: 16px auto;
 								width: 220px;
 								height: 220px;
-								background: #ffffff;
+								background: var(--rs-surface);
 								display: flex;
 								align-items: center;
 								justify-content: center;
@@ -2991,49 +2950,49 @@ class FloorManagement {
 								aspect-ratio: 1 / 1 !important;
 							}
 						</style>
-						<div class="qr-stand-card" style="border: 2px solid #0f172a; border-radius: 16px; padding: 24px; max-width: 380px; margin: 0 auto; background: #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,0.06); box-sizing: border-box;">
+						<div class="qr-stand-card" style="border: 2px solid var(--rs-ink); border-radius: 16px; padding: 24px; max-width: 380px; margin: 0 auto; background: var(--rs-surface); box-shadow: 0 4px 12px rgba(0,0,0,0.06); box-sizing: border-box;">
 							<div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px;">
-								<div style="width: 32px; height: 32px; border-radius: 8px; background: #0f172a; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-family: Georgia, serif; font-size: 14px;">RS</div>
-								<span class="qr-header-brand" style="font-size: 18px; font-weight: 800; color: #0f172a; letter-spacing: 1px;">RESTROSPHERE</span>
+								<div style="width: 32px; height: 32px; border-radius: 8px; background: var(--rs-solid); display: flex; align-items: center; justify-content: center; color: var(--rs-on-solid); font-weight: 800; font-family: Georgia, serif; font-size: 14px;">RS</div>
+								<span class="qr-header-brand" style="font-size: 18px; font-weight: 800; color: var(--rs-ink); letter-spacing: 1px;">RESTROSPHERE</span>
 							</div>
-							<div style="font-size: 11px; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Nagarbhavi, Bengaluru</div>
+							<div style="font-size: 11px; color: var(--rs-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Nagarbhavi, Bengaluru</div>
 
-							<div class="qr-table-title" style="font-size: 24px; font-weight: 900; color: #1e3a8a; margin: 12px 0 4px 0;">
+							<div class="qr-table-title" style="font-size: 24px; font-weight: 900; color: var(--rs-info-ink); margin: 12px 0 4px 0;">
 								TABLE ${table_no}
 							</div>
-							<div style="font-size: 12px; color: #64748b; font-weight: 500;">
+							<div style="font-size: 12px; color: var(--rs-muted); font-weight: 500;">
 								${qrData.area || 'Main Dining Hall'} • Capacity ${qrData.capacity || 4} Guests
 							</div>
 
-							<div class="qr-svg-wrap" style="margin: 16px auto; width: 220px; height: 220px; background: #ffffff; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 8px;">
-								${qrData.qr_svg || '<div style="color: #94a3b8;">QR Code</div>'}
+							<div class="qr-svg-wrap" style="margin: 16px auto; width: 220px; height: 220px; background: var(--rs-surface); display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 8px;">
+								${qrData.qr_svg || '<div style="color: var(--rs-faint);">QR Code</div>'}
 							</div>
 
-							<div class="qr-instructions" style="font-size: 12px; color: #334155; line-height: 1.4;">
+							<div class="qr-instructions" style="font-size: 12px; color: var(--rs-ink-2); line-height: 1.4;">
 								Scan with your phone camera to view our digital menu & order directly from your table.
 							</div>
 
-							<div style="margin-top: 8px; font-size: 11px; color: #64748b; word-break: break-all;">
-								<a href="${qrData.table_url}" target="_blank" style="color: #1e3a8a; text-decoration: underline;">${qrData.table_url}</a>
+							<div style="margin-top: 8px; font-size: 11px; color: var(--rs-muted); word-break: break-all;">
+								<a href="${qrData.table_url}" target="_blank" style="color: var(--rs-info-ink); text-decoration: underline;">${qrData.table_url}</a>
 							</div>
 
 							${is_seated && qrData.visit_code ? `
-								<div class="qr-passcode-box" style="background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 8px; padding: 8px 12px; margin-top: 14px;">
-									<div style="font-size: 11px; font-weight: 600; color: #475569; text-transform: uppercase; letter-spacing: 0.5px;">Active Visit Passcode</div>
-									<div class="qr-passcode-code" style="font-size: 22px; font-weight: 900; color: #1e3a8a; letter-spacing: 3px; font-family: monospace;">${qrData.visit_code}</div>
-									<div style="font-size: 10px; color: #64748b;">Give this 4-digit code to seated guests to unlock ordering</div>
+								<div class="qr-passcode-box" style="background: var(--rs-sunken); border: 1.5px dashed var(--rs-line-2); border-radius: 8px; padding: 8px 12px; margin-top: 14px;">
+									<div style="font-size: 11px; font-weight: 600; color: var(--rs-ink-2); text-transform: uppercase; letter-spacing: 0.5px;">Active Visit Passcode</div>
+									<div class="qr-passcode-code" style="font-size: 22px; font-weight: 900; color: var(--rs-info-ink); letter-spacing: 3px; font-family: monospace;">${qrData.visit_code}</div>
+									<div style="font-size: 10px; color: var(--rs-muted);">Give this 4-digit code to seated guests to unlock ordering</div>
 								</div>
 							` : `
-								<div style="background: #f1f5f9; border-radius: 6px; padding: 6px 10px; margin-top: 12px; font-size: 11px; color: #475569;">
+								<div style="background: var(--rs-sunken-2); border-radius: 6px; padding: 6px 10px; margin-top: 12px; font-size: 11px; color: var(--rs-ink-2);">
 									<i class="fa fa-info-circle"></i> Permanent Table Stand. When guests are seated, a 4-digit visit passcode will be generated.
 								</div>
 							`}
 						</div>
 
-						<div class="no-print" style="margin-top: 14px; font-size: 11px; color: #64748b; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; max-width: 380px; margin-left: auto; margin-right: auto;">
+						<div class="no-print" style="margin-top: 14px; font-size: 11px; color: var(--rs-muted); background: var(--rs-sunken); border: 1px solid var(--rs-line); border-radius: 8px; padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; max-width: 380px; margin-left: auto; margin-right: auto;">
 							<div style="display: flex; align-items: center; gap: 6px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-								<i class="fa fa-wifi" style="color: #2563eb;"></i>
-								<span>Customer Base URL: <strong class="customer-base-url-text" style="color: #0f172a;">${qrData.customer_base_url || window.location.origin}</strong></span>
+								<i class="fa fa-wifi" style="color: var(--rs-info);"></i>
+								<span>Customer Base URL: <strong class="customer-base-url-text" style="color: var(--rs-ink);">${qrData.customer_base_url || window.location.origin}</strong></span>
 							</div>
 							<button type="button" class="btn btn-default btn-xs btn-config-base-url-modal" style="font-weight: 600; padding: 2px 8px; margin-left: 8px; flex-shrink: 0;">
 								<i class="fa fa-pencil"></i> ${__('Edit')}

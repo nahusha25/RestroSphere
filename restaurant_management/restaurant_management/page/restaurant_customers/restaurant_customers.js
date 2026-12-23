@@ -4,7 +4,7 @@
 frappe.pages['restaurant-customers'].on_page_load = function (wrapper) {
 	let page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __('Customers — RestroSphere'),
+		title: __('Guests'),
 		single_column: true
 	});
 
@@ -344,7 +344,7 @@ class RestaurantCustomersPage {
 						<strong class="rc-spent-amount">${c.formatted_spent}</strong>
 					</td>
 					<td>
-						<span class="rc-last-visit">${c.last_visit || '--'}</span>
+						<span class="rc-last-visit">${c.last_visit ? frappe.datetime.prettyDate(c.last_visit) : '--'}</span>
 					</td>
 					<td class="text-right">
 						<button type="button" class="btn btn-xs btn-default btn-view-customer-history" data-id="${c.customer_id}" data-name="${frappe.utils.escape_html(c.name)}" title="${__('View Order History')}">
@@ -412,24 +412,24 @@ class RestaurantCustomersPage {
 				if (!history) return;
 
 				let ordersHtml = (history.orders || []).map(o => `
-					<div style="display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0; border-bottom: 1px solid #f1f5f9;">
+					<div style="display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0; border-bottom: 1px solid var(--rs-sunken-2);">
 						<div>
-							<strong style="color: #0f172a;">${o.order_id}</strong>
-							<span style="margin-left: 0.5rem; font-size: 0.8rem; color: #64748b;">Table ${o.table_no}</span>
-							<div style="font-size: 0.78rem; color: #64748b; margin-top: 0.15rem;">
+							<strong style="color: var(--rs-ink);">${o.order_id}</strong>
+							<span style="margin-left: 0.5rem; font-size: 0.8rem; color: var(--rs-muted);">Table ${o.table_no}</span>
+							<div style="font-size: 0.78rem; color: var(--rs-muted); margin-top: 0.15rem;">
 								${(o.items || []).map(i => i.qty + 'x ' + i.name).join(', ')}
 							</div>
 						</div>
 						<div style="text-align: right;">
-							<div style="font-weight: 700; color: #0f172a;">${o.formatted_amount}</div>
-							<span class="rc-badge-pill" style="font-size: 0.7rem; background: #f1f5f9; color: #475569;">${o.status}</span>
+							<div style="font-weight: 700; color: var(--rs-ink);">${o.formatted_amount}</div>
+							<span class="rc-badge-pill" style="font-size: 0.7rem; background: var(--rs-sunken-2); color: var(--rs-ink-2);">${o.status}</span>
 						</div>
 					</div>
 				`).join('');
 
 				let favoritesHtml = (history.favorite_dishes || []).map(f => `
-					<span class="badge badge-light" style="margin-right: 0.35rem; margin-bottom: 0.35rem; padding: 0.35rem 0.6rem; border: 1px solid #e2e8f0;">
-						${f.name} <strong style="color: #4f46e5;">(${f.count})</strong>
+					<span class="badge badge-light" style="margin-right: 0.35rem; margin-bottom: 0.35rem; padding: 0.35rem 0.6rem; border: 1px solid var(--rs-line);">
+						${f.name} <strong style="color: var(--rs-accent-ink);">(${f.count})</strong>
 					</span>
 				`).join('');
 
@@ -446,30 +446,30 @@ class RestaurantCustomersPage {
 				d.get_field('summary_html').$wrapper.html(`
 					<div style="padding: 0.5rem 0;">
 						<div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
-							<div style="flex: 1; background: #f8fafc; padding: 0.75rem; border-radius: 8px; border: 1px solid #e2e8f0; text-align: center;">
-								<div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600;">${__("Total Spent")}</div>
-								<div style="font-size: 1.25rem; font-weight: 700; color: #059669;">${history.formatted_total_spent}</div>
+							<div style="flex: 1; background: var(--rs-sunken); padding: 0.75rem; border-radius: 8px; border: 1px solid var(--rs-line); text-align: center;">
+								<div style="font-size: 0.75rem; text-transform: uppercase; color: var(--rs-muted); font-weight: 600;">${__("Total Spent")}</div>
+								<div style="font-size: 1.25rem; font-weight: 700; color: var(--rs-ok-ink);">${history.formatted_total_spent}</div>
 							</div>
-							<div style="flex: 1; background: #f8fafc; padding: 0.75rem; border-radius: 8px; border: 1px solid #e2e8f0; text-align: center;">
-								<div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600;">${__("Orders")}</div>
-								<div style="font-size: 1.25rem; font-weight: 700; color: #0f172a;">${history.total_orders}</div>
+							<div style="flex: 1; background: var(--rs-sunken); padding: 0.75rem; border-radius: 8px; border: 1px solid var(--rs-line); text-align: center;">
+								<div style="font-size: 0.75rem; text-transform: uppercase; color: var(--rs-muted); font-weight: 600;">${__("Orders")}</div>
+								<div style="font-size: 1.25rem; font-weight: 700; color: var(--rs-ink);">${history.total_orders}</div>
 							</div>
-							<div style="flex: 1; background: #f8fafc; padding: 0.75rem; border-radius: 8px; border: 1px solid #e2e8f0; text-align: center;">
-								<div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600;">${__("Visits")}</div>
-								<div style="font-size: 1.25rem; font-weight: 700; color: #4f46e5;">${history.customer.total_visits || 1}</div>
+							<div style="flex: 1; background: var(--rs-sunken); padding: 0.75rem; border-radius: 8px; border: 1px solid var(--rs-line); text-align: center;">
+								<div style="font-size: 0.75rem; text-transform: uppercase; color: var(--rs-muted); font-weight: 600;">${__("Visits")}</div>
+								<div style="font-size: 1.25rem; font-weight: 700; color: var(--rs-accent-ink);">${history.customer.total_visits || 1}</div>
 							</div>
 						</div>
 
 						${favoritesHtml ? `
 							<div style="margin-bottom: 1rem;">
-								<div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600; margin-bottom: 0.4rem;">
+								<div style="font-size: 0.75rem; text-transform: uppercase; color: var(--rs-muted); font-weight: 600; margin-bottom: 0.4rem;">
 									${__("Favorite Dishes")}
 								</div>
 								<div>${favoritesHtml}</div>
 							</div>
 						` : ''}
 
-						<div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600; margin-bottom: 0.4rem;">
+						<div style="font-size: 0.75rem; text-transform: uppercase; color: var(--rs-muted); font-weight: 600; margin-bottom: 0.4rem;">
 							${__("Dining Tickets")}
 						</div>
 						<div style="max-height: 240px; overflow-y: auto;">

@@ -4,7 +4,7 @@
 frappe.pages['restaurant-order-management'].on_page_load = function (wrapper) {
 	let page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __('Order Management'),
+		title: __('Orders'),
 		single_column: true
 	});
 
@@ -57,6 +57,10 @@ frappe.pages['restaurant-order-management'].on_page_load = function (wrapper) {
 };
 
 frappe.pages['restaurant-order-management'].on_page_show = function (wrapper) {
+	clearInterval(wrapper.order_timer);
+	wrapper.order_timer = setInterval(() => {
+		if (wrapper.order_mgmt && !$('.modal.show').length) wrapper.order_mgmt.fetch_data();
+	}, 5000);
 	let mgr = wrapper.order_mgmt || (wrapper.page && wrapper.page.order_mgmt) || window.restaurant_order_mgmt;
 	if (mgr) {
 		mgr.fetch_data();
@@ -80,6 +84,8 @@ frappe.pages['restaurant-order-management'].on_page_show = function (wrapper) {
 		}, 150);
 	}
 };
+
+frappe.pages['restaurant-order-management'].on_page_hide = wrapper => clearInterval(wrapper.order_timer);
 
 class OrderManagement {
 	constructor(wrapper, page) {
@@ -190,6 +196,8 @@ class OrderManagement {
 								<option value="Main Dining Hall">${__('Main Dining Hall')}</option>
 								<option value="Garden Patio">${__('Garden Patio')}</option>
 								<option value="Rooftop Terrace">${__('Rooftop Terrace')}</option>
+								<option value="Takeaway">${__('Takeaway')}</option>
+								<option value="Delivery">${__('Delivery')}</option>
 							</select>
 
 							<button type="button" class="order-btn-primary btn-trigger-new-order">
@@ -272,21 +280,6 @@ class OrderManagement {
 			me.open_new_order_dialog();
 		});
 
-		// Document level fail-safe for New Order button
-		$(document).off('click.btn_trigger_new_order').on('click.btn_trigger_new_order', '.btn-trigger-new-order', function (e) {
-			e.preventDefault();
-			let mgr = (wrapper && wrapper.order_mgmt) || window.restaurant_order_mgmt;
-			if (mgr && typeof mgr.open_new_order_dialog === 'function') {
-				mgr.open_new_order_dialog();
-			} else if (frappe.restaurant && typeof frappe.restaurant.open_pos_dialog === 'function') {
-				frappe.restaurant.open_pos_dialog({
-					on_success: function () {
-						if (mgr) mgr.fetch_data();
-					}
-				});
-			}
-		});
-
 		// 5. View Order Details (Read-only order & KDS synchronization view)
 		this.container.on('click', '.btn-view-details', function (e) {
 			e.stopPropagation();
@@ -300,6 +293,22 @@ class OrderManagement {
 			let order_id = $(this).data('order-id');
 			let table_no = $(this).data('table-no');
 			me.open_new_order_dialog(table_no, order_id);
+		});
+
+		this.container.on('click', '.btn-take-payment', function () {
+			frappe.restaurant.open_payment(this.dataset.orderId, () => me.fetch_data());
+		});
+		this.container.on('click', '.btn-dispatch', function () {
+			const order_id = this.dataset.orderId;
+			frappe.prompt([{ fieldname: 'rider', fieldtype: 'Data', label: __('Who is delivering it?') }], async v => {
+				await frappe.restaurant.api('dispatch_delivery', { order_id, rider: v.rider || '' });
+				frappe.restaurant.toast(__('Delivery is on its way'));
+				me.fetch_data();
+			}, __('Send out the delivery'), __('Send out'));
+		});
+		this.container.on('click', '.btn-handed-over', async function () {
+			for (const batch_id of this.dataset.batches.split(',')) await frappe.restaurant.api('mark_served', { batch_id });
+			me.fetch_data();
 		});
 
 		// 7. View Customer Profile & History
@@ -387,94 +396,36 @@ class OrderManagement {
 	}
 
 	create_order_card(order) {
-		let statusClass = `status-${(order.status || 'confirmed').toLowerCase()}`;
-		let badgeClass = order.badge_class || 'badge-neutral';
-		let canAddItems = !['Paid', 'Cancelled'].includes(order.status);
-
-		// Items list preview (show dishes and quantities)
-		let items = order.items || [];
-		let itemsHtml = '';
-		items.slice(0, 4).forEach(it => {
-			itemsHtml += `
-				<div class="order-item-row">
-					<span class="order-item-qty">${it.qty}&times;</span>
-					<span class="order-item-name">${frappe.utils.escape_html(it.name)}</span>
-					<span class="order-item-price">₹${it.amount}</span>
-				</div>
-			`;
-		});
-
-		if (items.length > 4) {
-			itemsHtml += `
-				<div class="order-more-items-hint">
-					+ ${items.length - 4} ${__('more items')}
-				</div>
-			`;
-		}
-
-		// Available actions: ONLY View Details and Add More Items (when permitted)
-		let actionButtonsHtml = `
-			<button type="button" class="btn-order-action btn-view-details" data-order-id="${order.order_id}" title="${__('View order details & rounds')}">
-				<i class="fa fa-info-circle"></i> ${__('View Details')}
-			</button>
-		`;
-
-		if (canAddItems) {
-			actionButtonsHtml = `
-				<button type="button" class="btn-order-action btn-add-more-items" data-order-id="${order.order_id}" data-table-no="${order.table_no}" title="${__('Add more dishes to this order')}">
-					<i class="fa fa-plus"></i> ${__('Add More Items')}
-				</button>
-			` + actionButtonsHtml;
-		}
-
-		let roundBadge = '';
-		if (order.batches && order.batches.length > 1) {
-			roundBadge = `<span class="order-round-indicator" title="${__('Order has {0} kitchen batches/rounds', [order.batches.length])}">Round ${order.batches.length}</span>`;
-		}
-
+		const R = frappe.restaurant;
+		const { esc, money, icon } = R;
+		const items = order.items || [];
+		const service = order.service_type || 'Dine-in';
+		const paid = order.payment_status === 'Paid';
+		const open = !['Paid', 'Cancelled', 'Delivered'].includes(order.status) && order.payment_status !== 'Charged to Room';
+		const can_pay = open && !paid && R.can('billing') && (['Served', 'Billed'].includes(order.status) || ['Takeaway', 'Delivery'].includes(service));
+		const can_add = open && !paid;
+		const rounds = (order.batches || []).length;
+		const id = esc(order.order_id);
 		return `
-			<div class="restaurant-order-card ${statusClass}" data-order-id="${order.order_id}">
-				<div class="order-card-header">
-					<div class="order-id-group">
-						<h3 class="order-id-title">${order.order_id}</h3>
-						<span class="order-time-ago"><i class="fa fa-clock-o"></i> ${order.created_time_str || order.time_ago || __('Just now')}</span>
-					</div>
-					<div class="order-card-status-wrap">
-						${roundBadge}
-						<span class="order-status-pill ${badgeClass}">
-							${__(order.status)}
-						</span>
-					</div>
-				</div>
-
-				<div class="order-card-body">
-					<div class="order-meta-row">
-						<span class="order-table-badge"><i class="fa fa-map-marker"></i> ${order.table_no} &bull; ${order.area}</span>
-						<span class="order-customer-label btn-order-cust-history" data-cust-id="${order.customer_id || ''}" data-mobile="${order.customer_mobile || ''}" style="cursor: pointer;" title="${__('View Customer Profile')}">
-							<i class="fa fa-user-circle"></i> ${frappe.utils.escape_html(order.customer || __('Walk-in Guest'))}
-							${order.customer_mobile ? `<small style="margin-left: 0.25rem; font-weight: normal; opacity: 0.85;">(${frappe.utils.escape_html(order.customer_mobile)})</small>` : ''}
-						</span>
-					</div>
-
-					<div class="order-items-preview">
-						${itemsHtml}
-					</div>
-
-					${order.notes ? `<div class="order-notes-tag"><i class="fa fa-sticky-note-o"></i> "${frappe.utils.escape_html(order.notes)}"</div>` : ''}
-				</div>
-
-				<div class="order-card-footer">
-					<div class="order-amount-display">
-						<span class="order-amount-label">${__('Total (incl. 5% GST)')}</span>
-						<span class="order-amount-value">${order.formatted_amount || ('₹' + order.total)}</span>
-					</div>
-
-					<div class="order-card-actions">
-						${actionButtonsHtml}
-					</div>
-				</div>
-			</div>
-		`;
+			<article class="restaurant-order-card" data-order-id="${id}">
+				<header>
+					<div><h3>${esc(order.table_no)}</h3><span>${id} &middot; ${esc(order.time_ago || order.created_time_str || '')}${rounds > 1 ? ` &middot; ${__('{0} rounds', [rounds])}` : ''}</span></div>
+					<em class="rs-status s-${order.status.toLowerCase()}">${__(order.status)}</em>
+				</header>
+				<button type="button" class="order-guest btn-order-cust-history" data-cust-id="${esc(order.customer_id || '')}" data-mobile="${esc(order.customer_mobile || '')}">${icon('user')}${esc(order.customer || __('Walk-in Guest'))}${order.customer_mobile ? `<small>${esc(order.customer_mobile)}</small>` : ''}</button>
+				${order.address ? `<p class="order-line">${icon('map-pin')}${esc(order.address)}</p>` : ''}
+				${order.dispatched_at ? `<p class="order-line">${icon('bike')}${order.rider ? __('On the way with {0}', [esc(order.rider)]) : __('On the way')}</p>` : order.pickup_time ? `<p class="order-line">${icon('clock')}${__('Pickup {0}', [esc(order.pickup_time)])}</p>` : ''}
+				<div class="order-dishes">${items.slice(0, 4).map(i => `<div><b>${i.qty}</b><span>${esc(i.name)}</span><span>${money(i.amount)}</span></div>`).join('')}${items.length > 4 ? `<small>${__('and {0} more', [items.length - 4])}</small>` : ''}</div>
+				${order.notes ? `<p class="order-line note">${icon('sticky-note')}${esc(order.notes)}</p>` : ''}
+				<footer>
+					<div><b>${money(order.total)}</b><span>${order.payment_status === 'Charged to Room' || order.payment_method === 'Room' ? __('On hotel bill') : paid ? __('Paid') : __('Not paid')}</span></div>
+					<button type="button" class="rs-btn btn-view-details" data-order-id="${id}">${__('Details')}</button>
+					${service === 'Delivery' && order.status === 'Ready' && !order.dispatched_at ? `<button type="button" class="rs-btn primary btn-dispatch" data-order-id="${id}">${icon('bike')}${__('Send out')}</button>`
+						: service === 'Delivery' && order.dispatched_at && order.status === 'Ready' ? `<button type="button" class="rs-btn primary btn-handed-over" data-batches="${esc((order.batches || []).filter(b => b.status === 'Ready').map(b => b.batch_id).join(','))}">${icon('check')}${__('Delivered')}</button>`
+						: can_pay ? `<button type="button" class="rs-btn primary btn-take-payment" data-order-id="${id}">${__('Payment')}</button>`
+						: can_add ? `<button type="button" class="rs-btn btn-add-more-items" data-order-id="${id}" data-table-no="${esc(order.table_no)}">${icon('plus')}${__('Add')}</button>` : ''}
+				</footer>
+			</article>`;
 	}
 
 	open_details_dialog(order_id) {
@@ -504,7 +455,7 @@ class OrderManagement {
 							<div class="order-detail-round-box">
 								<div class="order-detail-round-header">
 									<div>
-										<strong style="color: #1e293b;">${frappe.utils.escape_html(b.round_name || ('Round ' + b.round))}</strong>
+										<strong style="color: var(--rs-ink);">${frappe.utils.escape_html(b.round_name || ('Round ' + b.round))}</strong>
 										<span class="text-muted" style="margin-left: 0.4rem; font-size: 0.75rem;">(${b.batch_id})</span>
 									</div>
 									<div>
@@ -514,7 +465,7 @@ class OrderManagement {
 								</div>
 								<table class="order-modal-details-table" style="margin: 0; width: 100%;">
 									<thead>
-										<tr style="background: #ffffff; font-size: 0.75rem; text-transform: uppercase; color: #64748b;">
+										<tr style="background: var(--rs-surface); font-size: 0.75rem; text-transform: uppercase; color: var(--rs-muted);">
 											<th>${__('Dish / Item')}</th>
 											<th style="text-align: center;">${__('Qty')}</th>
 											<th style="text-align: right;">${__('Price')}</th>
@@ -525,7 +476,7 @@ class OrderManagement {
 										${bRows}
 									</tbody>
 								</table>
-								${b.notes ? `<div style="padding: 0.35rem 0.75rem; background: #fffbeb; font-size: 0.75rem; color: #92400e; border-top: 1px dashed #fde68a;"><i class="fa fa-comment-o"></i> ${frappe.utils.escape_html(b.notes)}</div>` : ''}
+								${b.notes ? `<div style="padding: 0.35rem 0.75rem; background: var(--rs-warn-soft); font-size: 0.75rem; color: var(--rs-warn-ink); border-top: 1px dashed var(--rs-warn-line);"><i class="fa fa-comment-o"></i> ${frappe.utils.escape_html(b.notes)}</div>` : ''}
 							</div>
 						`;
 					});
@@ -564,11 +515,11 @@ class OrderManagement {
 					<div style="font-size: 0.88rem;">
 						<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.85rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border-color);">
 							<div>
-								<div style="font-size: 1.1rem; font-weight: 700; color: #0f172a;">${order.order_id}</div>
-								<div style="color: #475569; margin-top: 0.2rem;">
-									<i class="fa fa-map-marker text-muted"></i> <strong>Table ${frappe.utils.escape_html(order.table_no)}</strong> &bull; ${frappe.utils.escape_html(order.area)}
+								<div style="font-size: 1.1rem; font-weight: 700; color: var(--rs-ink);">${order.order_id}</div>
+								<div style="color: var(--rs-ink-2); margin-top: 0.2rem;">
+									<i class="fa fa-map-marker text-muted"></i> <strong>${frappe.utils.escape_html(order.table_no)}</strong> &bull; ${frappe.utils.escape_html(order.area)}
 								</div>
-								<div style="color: #475569; margin-top: 0.15rem;">
+								<div style="color: var(--rs-ink-2); margin-top: 0.15rem;">
 									<i class="fa fa-user-circle text-muted"></i> ${frappe.utils.escape_html(order.customer)}
 									${order.customer_mobile ? `<span class="text-muted" style="margin-left: 0.25rem;">(+91 ${frappe.utils.escape_html(order.customer_mobile)})</span>` : ''}
 								</div>
@@ -583,24 +534,22 @@ class OrderManagement {
 							</div>
 						</div>
 
-						<div style="margin-bottom: 0.5rem; font-weight: 600; color: #334155; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em;">
+						<div style="margin-bottom: 0.5rem; font-weight: 600; color: var(--rs-ink-2); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em;">
 							<i class="fa fa-cutlery"></i> ${__('Dispatched Kitchen Items & Batches')}
 						</div>
 
 						${batchesHtml}
 
 						<div style="margin-top: 0.85rem; border-top: 1px solid var(--border-color); padding-top: 0.65rem; text-align: right; font-size: 0.85rem;">
-							<div style="color: #475569;">${__('Subtotal:')} ₹${order.subtotal}</div>
-							<div style="color: #64748b; font-size: 0.8rem;">${__('GST (5%):')} ₹${order.tax}</div>
-							<div style="font-size: 1.15rem; font-weight: 800; color: #0f172a; margin-top: 0.25rem;">${__('Grand Total:')} ${order.formatted_amount}</div>
+							<div style="color: var(--rs-ink-2);">${__('Subtotal:')} ₹${order.subtotal}</div>
+							${order.discount_amount ? `<div style="color: var(--rs-ok-ink);">${__('Discount:')} &minus; ${frappe.restaurant.money(order.discount_amount)} (${frappe.utils.escape_html((order.discount || {}).reason || '')})</div>` : ''}
+							${order.delivery_charge ? `<div style="color: var(--rs-ink-2);">${__('Delivery:')} ${frappe.restaurant.money(order.delivery_charge)}</div>` : ''}
+							<div style="color: var(--rs-muted); font-size: 0.8rem;">${__('GST (5%):')} ₹${order.tax}</div>
+							<div style="font-size: 1.15rem; font-weight: 800; color: var(--rs-ink); margin-top: 0.25rem;">${__('Grand Total:')} ${frappe.restaurant.money(order.total)}</div>
 						</div>
 
-						${order.notes ? `<div style="margin-top: 0.75rem; background: #f8fafc; padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.8rem; border-left: 3px solid #6366f1;"><strong>${__('Special Instructions:')}</strong> ${frappe.utils.escape_html(order.notes)}</div>` : ''}
+						${order.notes ? `<div style="margin-top: 0.75rem; background: var(--rs-sunken); padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.8rem; border-left: 3px solid var(--rs-accent);"><strong>${__('Special Instructions:')}</strong> ${frappe.utils.escape_html(order.notes)}</div>` : ''}
 
-						<div class="order-readonly-notice">
-							<i class="fa fa-info-circle fa-lg" style="color: #0284c7;"></i>
-							<span>${__('Kitchen preparation and ready status are managed live in <b>Kitchen Display System</b>. Invoicing and payments are processed in <b>Billing & Payments</b>.')}</span>
-						</div>
 					</div>
 				`;
 
@@ -617,6 +566,8 @@ class OrderManagement {
 						me.open_new_order_dialog(order.table_no, order.order_id);
 					}, 'btn-primary');
 				}
+
+				d.add_custom_action(__('Print kitchen tickets'), () => frappe.restaurant.print_kot(order.order_id));
 
 				if (order.customer_id || order.customer_mobile) {
 					d.add_custom_action(__('Customer History'), function () {
@@ -656,7 +607,7 @@ class OrderManagement {
 				let favs = hist.favorite_dishes || [];
 
 				let favsHtml = favs.length
-					? favs.map(f => `<span class="badge badge-light" style="font-size: 0.78rem; padding: 4px 8px; margin-right: 5px; margin-bottom: 5px; background: #f8fafc; border: 1px solid #e2e8f0;"><i class="fa fa-cutlery" style="color: #f59e0b;"></i> ${f.name} <strong style="color: var(--text-color);">(${f.count}x)</strong></span>`).join('')
+					? favs.map(f => `<span class="badge badge-light" style="font-size: 0.78rem; padding: 4px 8px; margin-right: 5px; margin-bottom: 5px; background: var(--rs-sunken); border: 1px solid var(--rs-line);"><i class="fa fa-cutlery" style="color: var(--rs-warn);"></i> ${f.name} <strong style="color: var(--text-color);">(${f.count}x)</strong></span>`).join('')
 					: `<span style="color: var(--text-muted); font-size: 0.8rem;">${__('No order history yet')}</span>`;
 
 				let ordersHtml = '';
@@ -674,7 +625,7 @@ class OrderManagement {
 								<td style="text-align: center;">${(o.items || []).reduce((acc, it) => acc + (it.qty || 1), 0)}</td>
 								<td style="text-align: right; font-weight: 600;">${o.formatted_amount || ('₹' + o.total)}</td>
 								<td style="text-align: center;"><span class="order-status-pill ${badgeClass}">${o.status}</span></td>
-								<td style="text-align: center;"><span style="font-weight: 600; color: ${isPaid ? '#059669' : '#ea580c'};">${o.payment_status || 'Unpaid'}</span></td>
+								<td style="text-align: center;"><span style="font-weight: 600; color: ${isPaid ? 'var(--rs-ok-ink)' : 'var(--rs-accent)'};">${o.payment_status || 'Unpaid'}</span></td>
 								<td style="text-align: center;">
 									<button type="button" class="btn btn-xs btn-default btn-view-hist-details" data-order-id="${o.order_id}">
 										<i class="fa fa-info-circle"></i> ${__('Details')}
@@ -688,11 +639,11 @@ class OrderManagement {
 				let html = `
 					<div class="cust-history-wrapper" style="font-size: 0.88rem;">
 						<!-- Customer Profile Card -->
-						<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; margin-bottom: 1.25rem;">
+						<div style="background: var(--rs-sunken); border: 1px solid var(--rs-line); border-radius: 8px; padding: 1rem; margin-bottom: 1.25rem;">
 							<div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
 								<div>
-									<h3 style="margin: 0; font-size: 1.2rem; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 0.5rem;">
-										<i class="fa fa-user-circle" style="color: #4f46e5;"></i> ${cust.name}
+									<h3 style="margin: 0; font-size: 1.2rem; font-weight: 700; color: var(--rs-ink); display: flex; align-items: center; gap: 0.5rem;">
+										<i class="fa fa-user-circle" style="color: var(--rs-accent-ink);"></i> ${cust.name}
 										<span class="badge badge-info" style="font-size: 0.75rem; vertical-align: middle;">${cust.customer_id}</span>
 									</h3>
 									<div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">
@@ -701,7 +652,7 @@ class OrderManagement {
 									</div>
 								</div>
 								<div style="text-align: right;">
-									<span class="badge" style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 4px 8px; font-weight: 600;">
+									<span class="badge" style="background: var(--rs-ok-soft); color: var(--rs-ok-ink); border: 1px solid var(--rs-ok-line); padding: 4px 8px; font-weight: 600;">
 										<i class="fa fa-check-circle"></i> ${__('Verified Guest')}
 									</span>
 									<div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">
@@ -712,17 +663,17 @@ class OrderManagement {
 
 							<!-- 3 KPI Cards -->
 							<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 1rem;">
-								<div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
+								<div style="background: var(--rs-surface); border: 1px solid var(--rs-line); border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
 									<div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">${__('Total Visits')}</div>
-									<div style="font-size: 1.3rem; font-weight: 700; color: #4f46e5; margin-top: 0.15rem;">${cust.total_visits || 1}</div>
+									<div style="font-size: 1.3rem; font-weight: 700; color: var(--rs-accent-ink); margin-top: 0.15rem;">${cust.total_visits || 1}</div>
 								</div>
-								<div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
+								<div style="background: var(--rs-surface); border: 1px solid var(--rs-line); border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
 									<div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">${__('Lifetime Orders')}</div>
-									<div style="font-size: 1.3rem; font-weight: 700; color: #059669; margin-top: 0.15rem;">${hist.total_orders || 0}</div>
+									<div style="font-size: 1.3rem; font-weight: 700; color: var(--rs-ok-ink); margin-top: 0.15rem;">${hist.total_orders || 0}</div>
 								</div>
-								<div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
+								<div style="background: var(--rs-surface); border: 1px solid var(--rs-line); border-radius: 6px; padding: 0.65rem 0.85rem; text-align: center;">
 									<div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">${__('Total Spend')}</div>
-									<div style="font-size: 1.3rem; font-weight: 700; color: #0f172a; margin-top: 0.15rem;">${hist.formatted_total_spent}</div>
+									<div style="font-size: 1.3rem; font-weight: 700; color: var(--rs-ink); margin-top: 0.15rem;">${hist.formatted_total_spent}</div>
 								</div>
 							</div>
 						</div>
@@ -740,7 +691,7 @@ class OrderManagement {
 							<h4 style="font-size: 0.9rem; font-weight: 600; margin-bottom: 0.5rem; color: var(--text-color);">${__('Visit & Order History')}</h4>
 							<div style="max-height: 250px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px;">
 								<table class="table table-bordered table-hover" style="margin: 0; font-size: 0.82rem;">
-									<thead style="background: #f8fafc; position: sticky; top: 0;">
+									<thead style="background: var(--rs-sunken); position: sticky; top: 0;">
 										<tr>
 											<th>${__('Order ID')}</th>
 											<th>${__('Table')}</th>

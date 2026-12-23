@@ -3,9 +3,11 @@
 
 import frappe
 from restaurant_management.restaurant_management.services.restaurant_store import RestaurantStore
+from restaurant_management.restaurant_management.services.store_utils import staff_only
 
 
 @frappe.whitelist()
+@staff_only
 def get_billing_data(status=None, area=None, search=None, date_filter=None):
 	"""
 	Returns KPI metrics (Today's Bills, Paid Bills, Pending Payments, Today's Collected Revenue),
@@ -15,6 +17,7 @@ def get_billing_data(status=None, area=None, search=None, date_filter=None):
 
 
 @frappe.whitelist()
+@staff_only
 def generate_bill(order_id):
 	"""
 	Generates a bill for an eligible order (must be in 'Served' status).
@@ -24,6 +27,7 @@ def generate_bill(order_id):
 
 
 @frappe.whitelist()
+@staff_only
 def process_bill_payment(bill_no=None, order_id=None, payment_method="Cash", payment_reference="", discount=0):
 	"""
 	Records payment (Cash, UPI, Card), releases table, marks bill & order Paid,
@@ -39,6 +43,7 @@ def process_bill_payment(bill_no=None, order_id=None, payment_method="Cash", pay
 
 
 @frappe.whitelist()
+@staff_only
 def get_receipt(bill_no=None, order_id=None):
 	"""
 	Returns structured receipt data with clean RestroSphere branded HTML.
@@ -48,6 +53,7 @@ def get_receipt(bill_no=None, order_id=None):
 
 
 @frappe.whitelist()
+@staff_only
 def download_bill_pdf(bill_no=None, order_id=None):
 	"""
 	Serves downloadable PDF or standalone HTML tax invoice for RestroSphere.
@@ -57,6 +63,7 @@ def download_bill_pdf(bill_no=None, order_id=None):
 
 
 @frappe.whitelist()
+@staff_only
 def mark_bill_handled(table_no):
 	"""
 	Marks a bill request as handled by staff/cashier.

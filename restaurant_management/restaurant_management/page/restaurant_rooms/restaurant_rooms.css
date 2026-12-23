@@ -1,0 +1,42 @@
+.restaurant-rooms-wrapper h2 { font-size: 18px; font-weight: 700; letter-spacing: -.02em; color: var(--rs-ink); margin: 0; display: flex; align-items: center; gap: 9px; }
+.restaurant-rooms-wrapper h2 .rs-i { width: 20px; height: 20px; }
+.rooms-top { display: grid; gap: 18px; }
+.rooms-top:not(:empty) { margin-bottom: 26px; }
+.rooms-alert { background: var(--rs-bad-soft); border: 1px solid var(--rs-bad-line); border-radius: var(--rs-r); padding: 18px 20px 8px; }
+.rooms-alert h2 { color: var(--rs-bad-ink); }
+.rooms-alert article { display: grid; grid-template-columns: 1fr auto auto; gap: 20px; align-items: center; padding: 14px 0; }
+.rooms-alert article + article { border-top: 1px solid var(--rs-bad-line); }
+.rooms-alert span, .rooms-alert small { display: block; } .rooms-alert small { color: var(--rs-bad-ink); font-size: 13px; }
+.rooms-alert strong { font-size: 21px; letter-spacing: -.02em; }
+.rooms-actions { display: flex; gap: 8px; } .rooms-actions .rs-btn { min-height: 44px; }
+.rooms-coming, .rooms-done:not(:empty) { background: var(--rs-surface); border: 1px solid var(--rs-line); border-radius: var(--rs-r); padding: 18px 20px 6px; }
+.rooms-done:not(:empty) { margin-top: 28px; }
+.rooms-coming article, .rooms-done article { display: grid; grid-template-columns: 64px 1fr auto 90px; gap: 16px; align-items: center; padding: 12px 0; }
+.rooms-coming article + article, .rooms-done article + article { border-top: 1px solid var(--rs-line); }
+.rooms-coming b, .rooms-done b { font-size: 21px; letter-spacing: -.03em; }
+.rooms-coming small, .rooms-done small { display: block; color: var(--rs-muted); font-size: 13px; }
+.rooms-coming strong, .rooms-done strong { text-align: right; font-variant-numeric: tabular-nums; }
+.rooms-done em { font-style: normal; color: var(--rs-muted); font-size: 13px; }
+.rooms-note { display: flex; gap: 10px; margin: 0; padding: 13px 16px; border-radius: 12px; background: var(--rs-warn-soft); color: var(--rs-warn-ink); } .rooms-note .rs-i { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.rooms-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 14px; }
+.rs-app .page-container .rooms-bar input { width: min(300px, 55%); padding: 0 14px; }
+.rooms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 14px; }
+.rooms-grid .rs-empty { grid-column: 1 / -1; }
+.room-card { display: flex; flex-direction: column; background: var(--rs-surface); border: 1px solid var(--rs-line); border-radius: 18px; padding: 18px; box-shadow: var(--rs-shadow); }
+.room-card.busy { border-color: var(--rs-accent-line); background: linear-gradient(var(--rs-accent-soft), var(--rs-surface) 60%); }
+.room-card header { display: flex; justify-content: space-between; align-items: flex-start; }
+.room-card header b { font-size: 38px; line-height: 1; letter-spacing: -.045em; }
+.room-card header em { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--rs-bad-ink); }
+.room-card h3 { font-size: 16px; font-weight: 650; margin: 12px 0 2px; color: var(--rs-ink); overflow-wrap: anywhere; }
+.room-card p { margin: 0; color: var(--rs-muted); font-size: 13.5px; }
+.room-card .room-open { color: var(--rs-accent-ink); font-weight: 650; min-height: 21px; margin-top: 4px; }
+.room-card footer { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
+.room-card .room-order { flex: 1; padding: 0 10px; } .room-card .rs-i { width: 18px; height: 18px; }
+.room-qr-pick { display: flex; background: var(--rs-sunken-2); border-radius: 13px; padding: 4px; }
+.room-qr-pick button { flex: 1; min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--rs-ink-2); font-weight: 650; } .room-qr-pick button.active { background: var(--rs-solid); color: #fff; }
+.room-qr-card { text-align: center; padding: 20px 10px 4px; } .room-qr-card svg { width: 220px; height: 220px; border-radius: 14px; display: block; margin: 0 auto 12px; }
+.room-qr-card b { font-size: 22px; letter-spacing: -.02em; } .room-qr-card p { color: var(--rs-muted); margin: 4px 0; } .room-qr-card strong { font-size: 19px; color: var(--rs-ink); letter-spacing: .08em; }
+@media (max-width: 720px) {
+	.rooms-alert article { grid-template-columns: 1fr auto; } .rooms-actions { grid-column: 1 / -1; } .rooms-actions .rs-btn { flex: 1; }
+	.rooms-coming article, .rooms-done article { grid-template-columns: 48px 1fr auto; } .rooms-coming em, .rooms-done em { grid-column: 2; grid-row: 2; }
+}

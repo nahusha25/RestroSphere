@@ -94,6 +94,8 @@ def get_context(context):
 			"image": it.get("image", "/assets/restaurant_management/images/dishes/placeholder.jpg"),
 			"description": it.get("description", ""),
 			"available": it.get("available", True),
+			"portions": it.get("portions") or [],
+			"addons": it.get("addons") or [],
 		})
 
 	category_order = ["Starters", "Main Course", "Breads", "Rice & Biryani", "Desserts", "Beverages"]

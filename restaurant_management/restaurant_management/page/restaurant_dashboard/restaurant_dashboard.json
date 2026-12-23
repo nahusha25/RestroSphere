@@ -5,7 +5,7 @@
  "doctype": "Page",
  "icon": "fa fa-dashboard",
  "idx": 0,
- "modified": "2026-11-02 16:30:00.000000",
+ "modified": "2026-12-23 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Restaurant Management",
  "name": "restaurant-dashboard",
@@ -30,12 +30,17 @@
   },
   {
    "role": "Sales Manager"
+  },
+  {
+   "role": "Restaurant Manager"
+  },
+  {
+   "role": "Restaurant Owner"
   }
  ],
  "script": null,
  "standard": "Yes",
  "style": null,
  "system_page": 0,
- "title": "Restaurant Dashboard"
+ "title": "Dashboard"
 }
-

@@ -5,9 +5,11 @@ import json
 import frappe
 from frappe import _
 from restaurant_management.restaurant_management.services.restaurant_store import RestaurantStore
+from restaurant_management.restaurant_management.services.store_utils import staff_only
 
 
 @frappe.whitelist()
+@staff_only
 def get_order_data(status=None, area=None, search=None):
 	"""
 	Returns orders, KPI summaries, status breakdown counts, available tables,
@@ -17,6 +19,7 @@ def get_order_data(status=None, area=None, search=None):
 
 
 @frappe.whitelist()
+@staff_only
 def create_order(table_no, customer="", items=None, notes="", customer_mobile="", customer_id=""):
 	"""
 	Creates a new order, validates table availability, validates dish availability
@@ -38,6 +41,7 @@ def create_order(table_no, customer="", items=None, notes="", customer_mobile=""
 
 
 @frappe.whitelist()
+@staff_only
 def add_items_to_order(order_id=None, table_no=None, items=None, notes=""):
 	"""
 	Appends dishes to an existing order (Incremental Ordering).
@@ -54,6 +58,7 @@ def add_items_to_order(order_id=None, table_no=None, items=None, notes=""):
 
 
 @frappe.whitelist()
+@staff_only
 def lookup_customer(mobile=None, customer_id=None):
 	"""
 	Instant customer lookup by mobile or ID.
@@ -62,6 +67,7 @@ def lookup_customer(mobile=None, customer_id=None):
 
 
 @frappe.whitelist()
+@staff_only
 def get_customer_history(customer_id_or_mobile):
 	"""
 	Returns customer profile, visit count, spend stats, and past orders.
@@ -70,6 +76,7 @@ def get_customer_history(customer_id_or_mobile):
 
 
 @frappe.whitelist()
+@staff_only
 def get_receipt_data(order_id):
 	"""
 	Returns customer-facing bill and receipt data.
@@ -78,6 +85,7 @@ def get_receipt_data(order_id):
 
 
 @frappe.whitelist()
+@staff_only
 def download_bill_pdf(order_id):
 	"""
 	Downloads customer-facing bill and receipt PDF.
@@ -86,6 +94,7 @@ def download_bill_pdf(order_id):
 
 
 @frappe.whitelist()
+@staff_only
 def process_payment(order_id, payment_method="Cash", discount=0):
 	"""
 	Order Management does not process payments or independently mark orders as paid.
@@ -95,6 +104,7 @@ def process_payment(order_id, payment_method="Cash", discount=0):
 
 
 @frappe.whitelist()
+@staff_only
 def update_order_status(order_id, status, reason=""):
 	"""
 	Kitchen statuses (Preparing, Ready, Served) must be controlled exclusively through KDS.
@@ -112,6 +122,7 @@ def update_order_status(order_id, status, reason=""):
 
 
 @frappe.whitelist()
+@staff_only
 def get_order_details(order_id):
 	"""
 	Returns full line-item details, pricing, time elapsed, and payment status for an order.
@@ -120,10 +131,12 @@ def get_order_details(order_id):
 
 
 @frappe.whitelist()
+@staff_only
 def reset_demo_data():
 	"""
 	Resets the demo store to baseline.
 	"""
+	frappe.only_for("System Manager")
 	RestaurantStore.reset_to_default()
 	return RestaurantStore.get_order_management_data()
 

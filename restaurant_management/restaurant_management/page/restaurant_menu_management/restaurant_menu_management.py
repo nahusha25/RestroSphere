@@ -7,9 +7,11 @@ import os
 import re
 import frappe
 from restaurant_management.restaurant_management.services.restaurant_store import RestaurantStore
+from restaurant_management.restaurant_management.services.store_utils import staff_only
 
 
 @frappe.whitelist()
+@staff_only
 def get_menu_data(category=None, search=None, availability=None):
 	"""
 	Returns menu items, category tallies, KPI metrics, and available ingredients
@@ -23,6 +25,7 @@ def get_menu_data(category=None, search=None, availability=None):
 
 
 @frappe.whitelist()
+@staff_only
 def toggle_availability(item_id, available=None):
 	"""
 	Toggles or sets the availability state of a menu item.
@@ -41,6 +44,7 @@ def toggle_availability(item_id, available=None):
 
 
 @frappe.whitelist()
+@staff_only
 def save_item(
 	item_id=None,
 	name="",
@@ -51,6 +55,8 @@ def save_item(
 	recipe=None,
 	available=1,
 	image=None,
+	portions=None,
+	addons=None,
 ):
 	"""
 	Creates or updates a menu item in the persistent RestaurantStore.
@@ -82,10 +88,13 @@ def save_item(
 		recipe=recipe,
 		available=available,
 		image=image,
+		portions=portions,
+		addons=addons,
 	)
 
 
 @frappe.whitelist()
+@staff_only
 def upload_dish_image(filename, filedata):
 	"""
 	Saves an uploaded dish image into public files and returns the public asset URL.
@@ -121,15 +130,18 @@ def upload_dish_image(filename, filedata):
 
 
 @frappe.whitelist()
+@staff_only
 def reset_menu_data():
 	"""
 	Resets the entire shared RestaurantStore to demo baseline.
 	"""
+	frappe.only_for("System Manager")
 	RestaurantStore.reset_to_default()
 	return RestaurantStore.get_menu_management_data()
 
 
 @frappe.whitelist()
+@staff_only
 def get_recipe_dashboard_data(category=None, status=None, search=None):
 	"""
 	Returns complete Recipe Management Dashboard summary, filtered dish list,
@@ -143,6 +155,7 @@ def get_recipe_dashboard_data(category=None, status=None, search=None):
 
 
 @frappe.whitelist()
+@staff_only
 def get_dish_recipe(item_id):
 	"""
 	Returns full recipe configuration (portions, ingredients, wastage, approval status)
@@ -152,6 +165,7 @@ def get_dish_recipe(item_id):
 
 
 @frappe.whitelist()
+@staff_only
 def save_dish_recipe(item_id, recipe_data=None, approve=0):
 	"""
 	Saves or approves recipe definition for a dish.
@@ -171,6 +185,7 @@ def save_dish_recipe(item_id, recipe_data=None, approve=0):
 
 
 @frappe.whitelist()
+@staff_only
 def approve_dish_recipe(item_id):
 	"""
 	Approves recipe for a dish, validating ingredients and enabling inventory consumption.

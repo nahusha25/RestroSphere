@@ -70,16 +70,16 @@ Run the tests:
 
 ```bash
 bench --site <your-site> set-config allow_tests true
-bench --site <your-site> run-tests --module restaurant_management.tests.test_service_flow
+bench --site <your-site> run-tests --app restaurant_management
 ```
 
 ## Current limits
 
-Orders, tables, menu and stock are stored in one JSON file per site, which suits a demo or a single small outlet. Two staff saving at the same instant can overwrite each other, so move this data to Frappe DocTypes before heavy use. Reservations already use a DocType with table locking.
+Orders, tables, menu and stock are stored in one JSON file per site, which suits a demo or a single small outlet. Saves are locked, so staff working at the same moment do not overwrite each other, but move this data to Frappe DocTypes before heavy use. Reservations already use a DocType with table locking.
 
 ## Optional: hotel integration
 
-RestroSphere runs on its own. If you also install **Stay & Dine** from [`apps/izensphere_stay_and_dine`](apps/izensphere_stay_and_dine), it adds room-service ordering that posts to the guest's folio, and room booking on `/customer-booking`.
+RestroSphere runs on its own. If you also install **Stay & Dine** from the [`hotel-version-16`](https://github.com/nahusha25/RestroSphere/tree/hotel-version-16) branch, it adds a Rooms screen, room-service ordering and table bills that post to the guest's folio, a check-out guard for unpaid food, and room booking on `/customer-booking`.
 
 ## License
 

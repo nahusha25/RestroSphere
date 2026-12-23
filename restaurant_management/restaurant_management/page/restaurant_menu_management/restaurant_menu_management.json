@@ -5,7 +5,7 @@
  "doctype": "Page",
  "icon": "fa fa-book",
  "idx": 0,
- "modified": "2026-11-02 17:20:00.000000",
+ "modified": "2026-12-23 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Restaurant Management",
  "name": "restaurant-menu-management",
@@ -48,11 +48,14 @@
   },
   {
    "role": "Restaurant Manager"
+  },
+  {
+   "role": "Restaurant Owner"
   }
  ],
  "script": null,
  "standard": "Yes",
  "style": null,
  "system_page": 0,
- "title": "Menu Management"
+ "title": "Menu"
 }

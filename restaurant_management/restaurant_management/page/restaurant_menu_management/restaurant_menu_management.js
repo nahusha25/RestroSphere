@@ -4,7 +4,7 @@
 frappe.pages['restaurant-menu-management'].on_page_load = function (wrapper) {
 	let page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __('Menu & Recipe Management'),
+		title: __('Menu'),
 		single_column: true
 	});
 
@@ -246,45 +246,45 @@ class MenuManagement {
 						<div class="recipe-kpi-card rkpi-approved">
 							<div class="rkpi-header">
 								<span class="rkpi-title">${__('Approved Recipes')}</span>
-								<i class="fa fa-check-circle rkpi-icon" style="color: #10b981;"></i>
+								<i class="fa fa-check-circle rkpi-icon" style="color: var(--rs-ok);"></i>
 							</div>
-							<div class="rkpi-value" id="rkpi-approved" style="color: #059669;">--</div>
+							<div class="rkpi-value" id="rkpi-approved" style="color: var(--rs-ok-ink);">--</div>
 							<div class="rkpi-subtitle">${__('synced with stock deduction')}</div>
 						</div>
 
 						<div class="recipe-kpi-card rkpi-pending">
 							<div class="rkpi-header">
 								<span class="rkpi-title">${__('Awaiting Approval')}</span>
-								<i class="fa fa-clock-o rkpi-icon" style="color: #f59e0b;"></i>
+								<i class="fa fa-clock-o rkpi-icon" style="color: var(--rs-warn);"></i>
 							</div>
-							<div class="rkpi-value" id="rkpi-pending" style="color: #d97706;">--</div>
+							<div class="rkpi-value" id="rkpi-pending" style="color: var(--rs-warn-ink);">--</div>
 							<div class="rkpi-subtitle">${__('pending chef / manager sign-off')}</div>
 						</div>
 
 						<div class="recipe-kpi-card rkpi-draft">
 							<div class="rkpi-header">
 								<span class="rkpi-title">${__('Draft / No Recipe')}</span>
-								<i class="fa fa-pencil-square-o rkpi-icon" style="color: #64748b;"></i>
+								<i class="fa fa-pencil-square-o rkpi-icon" style="color: var(--rs-muted);"></i>
 							</div>
-							<div class="rkpi-value" id="rkpi-draft" style="color: #475569;">--</div>
+							<div class="rkpi-value" id="rkpi-draft" style="color: var(--rs-ink-2);">--</div>
 							<div class="rkpi-subtitle">${__('unverified measurements')}</div>
 						</div>
 
 						<div class="recipe-kpi-card rkpi-unmapped">
 							<div class="rkpi-header">
 								<span class="rkpi-title">${__('Unmapped Ingredients')}</span>
-								<i class="fa fa-chain-broken rkpi-icon" style="color: #ef4444;"></i>
+								<i class="fa fa-chain-broken rkpi-icon" style="color: var(--rs-bad);"></i>
 							</div>
-							<div class="rkpi-value" id="rkpi-unmapped" style="color: #dc2626;">--</div>
+							<div class="rkpi-value" id="rkpi-unmapped" style="color: var(--rs-bad-ink);">--</div>
 							<div class="rkpi-subtitle">${__('flagged for inventory link')}</div>
 						</div>
 
 						<div class="recipe-kpi-card rkpi-incomplete">
 							<div class="rkpi-header">
 								<span class="rkpi-title">${__('Incomplete Recipes')}</span>
-								<i class="fa fa-exclamation-triangle rkpi-icon" style="color: #eab308;"></i>
+								<i class="fa fa-exclamation-triangle rkpi-icon" style="color: var(--rs-warn);"></i>
 							</div>
-							<div class="rkpi-value" id="rkpi-incomplete" style="color: #ca8a04;">--</div>
+							<div class="rkpi-value" id="rkpi-incomplete" style="color: var(--rs-warn-ink);">--</div>
 							<div class="rkpi-subtitle">${__('missing unit or raw materials')}</div>
 						</div>
 					</div>
@@ -573,112 +573,28 @@ class MenuManagement {
 	}
 
 	create_item_card(item) {
-		let isVeg = item.is_veg;
-		let dietClass = isVeg ? 'diet-veg' : 'diet-nonveg';
-		let dietTitle = isVeg ? __('Vegetarian') : __('Non-Vegetarian');
-		let isAvailable = item.available !== false;
-		let cardClass = isAvailable ? '' : 'is-unavailable';
-		let imageUrl = item.image || '/assets/restaurant_management/images/dishes/placeholder.jpg';
-
-		// Stock status badge
-		let stockHtml = '';
-		if (item.stock_status === 'out_of_stock') {
-			stockHtml = `<div class="stock-warning-pill stock-out"><i class="fa fa-times-circle"></i> ${item.stock_warning || __('Out of Stock')}</div>`;
-		} else if (item.stock_status === 'low_stock') {
-			stockHtml = `<div class="stock-warning-pill stock-low"><i class="fa fa-exclamation-triangle"></i> ${item.stock_warning || __('Low Stock Alert')}</div>`;
-		} else {
-			stockHtml = `<div class="stock-warning-pill stock-ok"><i class="fa fa-check-circle"></i> ${__('Ingredients In Stock')}</div>`;
-		}
-
-		// Recipe status badge
-		let recStatus = item.recipe_status || 'Draft';
-		let recipeBadgeHtml = '';
-		if (recStatus === 'Approved') {
-			recipeBadgeHtml = `<span class="badge" style="background: #ecfdf5; color: #047857; font-weight: 600; padding: 2px 7px; border-radius: 4px; font-size: 0.75rem;"><i class="fa fa-check"></i> ${__('Approved Recipe')}</span>`;
-		} else if (recStatus === 'Pending Approval') {
-			recipeBadgeHtml = `<span class="badge" style="background: #fffbeb; color: #b45309; font-weight: 600; padding: 2px 7px; border-radius: 4px; font-size: 0.75rem;"><i class="fa fa-clock-o"></i> ${__('Pending Approval')}</span>`;
-		} else {
-			recipeBadgeHtml = `<span class="badge" style="background: #f1f5f9; color: #475569; font-weight: 600; padding: 2px 7px; border-radius: 4px; font-size: 0.75rem;"><i class="fa fa-pencil"></i> ${__('Draft Recipe')}</span>`;
-		}
-
-		// Unavailable banner if toggled off
-		let unavailableBanner = '';
-		if (!isAvailable) {
-			unavailableBanner = `
-				<div class="unavailable-badge-banner">
-					<i class="fa fa-ban"></i> ${__('Unavailable — Hidden from active orders')}
-				</div>
-			`;
-		}
-
+		const { esc, money, icon } = frappe.restaurant;
+		const on = item.available !== false;
+		const id = esc(item.item_id);
+		const portions = item.portions || [];
+		const stock = item.stock_status === 'out_of_stock' ? ['bad', item.stock_warning || __('Out of stock')] : item.stock_status === 'low_stock' ? ['warn', item.stock_warning || __('Low stock')] : null;
+		const recipe = { Approved: null, 'Pending Approval': __('Recipe waiting for approval') }[item.recipe_status || 'Draft'];
 		return `
-			<div class="menu-item-card ${cardClass}" data-item-id="${item.item_id}">
-				<!-- Food Photograph Header -->
-				<div class="item-card-image-wrap">
-					<img src="${imageUrl}"
-						alt="${item.name}"
-						class="item-card-image"
-						loading="lazy"
-						onerror="this.onerror=null; this.src='/assets/restaurant_management/images/dishes/placeholder.jpg';" />
-					<div class="item-card-image-gradient"></div>
-					<div class="item-card-image-badges">
-						<span class="item-id-pill">${item.item_id}</span>
-						<span class="item-category-pill">${item.category}</span>
-					</div>
+			<article class="menu-item-card ${on ? '' : 'is-unavailable'}" data-item-id="${id}">
+				<div class="mc-photo"><img src="${esc(item.image || '/assets/restaurant_management/images/dishes/placeholder.jpg')}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/assets/restaurant_management/images/dishes/placeholder.jpg'">
+					${stock ? `<b class="mc-stock ${stock[0]}">${esc(stock[1])}</b>` : ''}</div>
+				<div class="mc-body">
+					<h3><i class="diet ${item.is_veg ? 'veg' : 'nonveg'}"></i>${esc(item.name)}</h3>
+					<strong>${portions.length ? portions.map(p => `<span>${esc(p.name)} ${money(p.price)}</span>`).join('') : money(item.price)}</strong>
+					<p>${esc(item.description || '')}</p>
+					<small>${[esc(item.category), id, (item.addons || []).length ? __('{0} add-ons', [item.addons.length]) : '', recipe === undefined ? __('Draft recipe') : recipe].filter(Boolean).join(' &middot; ')}</small>
 				</div>
-
-				<!-- Card Header -->
-				<div class="item-card-header">
-					<div class="item-title-group">
-						<div class="food-diet-mark ${dietClass}" title="${dietTitle}"></div>
-						<div>
-							<h3 class="item-main-title">${item.name}</h3>
-						</div>
-					</div>
-					<div class="item-price-tag">${item.formatted_price || ('₹' + item.price)}</div>
-				</div>
-
-				<!-- Card Body -->
-				<div class="item-card-body">
-					${unavailableBanner}
-
-					<p class="item-description" title="${item.description || ''}">
-						${item.description || __('No recipe description provided.')}
-					</p>
-
-					<!-- Recipe Ingredients & Stock -->
-					<div class="item-recipe-box">
-						<div class="item-recipe-header" style="display: flex; justify-content: space-between; align-items: center;">
-							<div style="display: flex; align-items: center; gap: 6px;">
-								<span><i class="fa fa-flask"></i> ${__('Recipe:')}</span>
-								${recipeBadgeHtml}
-							</div>
-							${stockHtml}
-						</div>
-						<div class="item-recipe-tags" style="margin-top: 6px; font-size: 0.8rem; color: #475569;">
-							<strong>${__('Portions:')}</strong> ${item.ingredients_summary || __('No stock required')}
-						</div>
-					</div>
-				</div>
-
-				<!-- Card Footer -->
-				<div class="item-card-footer">
-					<div class="availability-toggle-group ${isAvailable ? 'active' : ''}" data-item-id="${item.item_id}" title="${__('Toggle item availability for ordering')}">
-						<div class="toggle-switch-ui"></div>
-						<span class="availability-label">${isAvailable ? __('Available') : __('Unavailable')}</span>
-					</div>
-
-					<div style="display: flex; gap: 6px;">
-						<button type="button" class="btn btn-default btn-xs btn-manage-recipe-card" data-item-id="${item.item_id}" title="${__('Manage portions and recipe ingredients')}">
-							<i class="fa fa-book"></i> ${__('Recipe')}
-						</button>
-						<button type="button" class="btn-edit-item" data-item-id="${item.item_id}">
-							<i class="fa fa-pencil"></i> ${__('Edit Dish')}
-						</button>
-					</div>
-				</div>
-			</div>
-		`;
+				<footer>
+					<button type="button" class="availability-toggle-group ${on ? 'active' : ''}" data-item-id="${id}" aria-pressed="${on}"><span class="toggle-switch-ui"></span><span class="availability-label">${on ? __('On sale') : __('Off')}</span></button>
+					<button type="button" class="rs-btn btn-manage-recipe-card" data-item-id="${id}">${icon('book-open')}${__('Recipe')}</button>
+					<button type="button" class="rs-btn btn-edit-item" data-item-id="${id}">${icon('pencil')}${__('Edit')}</button>
+				</footer>
+			</article>`;
 	}
 
 	render_recipe_dashboard() {
@@ -729,23 +645,23 @@ class MenuManagement {
 		dishes.forEach(d => {
 			let isVeg = d.is_veg;
 			let dietMark = isVeg 
-				? `<span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1.5px solid #16a34a; background: #fff; padding: 1px;"><span style="display: block; width: 4px; height: 4px; border-radius: 50%; background: #16a34a; margin: 1px auto;"></span></span>`
-				: `<span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1.5px solid #dc2626; background: #fff; padding: 1px;"><span style="display: block; width: 4px; height: 4px; border-radius: 50%; background: #dc2626; margin: 1px auto;"></span></span>`;
+				? `<span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1.5px solid var(--rs-ok); background: var(--rs-surface); padding: 1px;"><span style="display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--rs-ok); margin: 1px auto;"></span></span>`
+				: `<span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1.5px solid var(--rs-bad-ink); background: var(--rs-surface); padding: 1px;"><span style="display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--rs-bad-ink); margin: 1px auto;"></span></span>`;
 
 			let statusPill = '';
 			if (d.recipe_status === 'Approved') {
-				statusPill = `<span class="badge" style="background: #ecfdf5; color: #047857; font-weight: 700; padding: 4px 9px; border-radius: 5px; font-size: 0.78rem;"><i class="fa fa-check"></i> Approved</span>`;
+				statusPill = `<span class="badge" style="background: var(--rs-ok-soft); color: var(--rs-ok-ink); font-weight: 700; padding: 4px 9px; border-radius: 5px; font-size: 0.78rem;"><i class="fa fa-check"></i> Approved</span>`;
 			} else if (d.recipe_status === 'Pending Approval') {
-				statusPill = `<span class="badge" style="background: #fffbeb; color: #b45309; font-weight: 700; padding: 4px 9px; border-radius: 5px; font-size: 0.78rem; border: 1px dashed #f59e0b;"><i class="fa fa-clock-o"></i> Pending Approval</span>`;
+				statusPill = `<span class="badge" style="background: var(--rs-warn-soft); color: var(--rs-warn-ink); font-weight: 700; padding: 4px 9px; border-radius: 5px; font-size: 0.78rem; border: 1px dashed var(--rs-warn);"><i class="fa fa-clock-o"></i> Pending Approval</span>`;
 			} else {
-				statusPill = `<span class="badge" style="background: #f1f5f9; color: #475569; font-weight: 700; padding: 4px 9px; border-radius: 5px; font-size: 0.78rem; border: 1px solid #cbd5e1;"><i class="fa fa-pencil"></i> Draft (Unverified)</span>`;
+				statusPill = `<span class="badge" style="background: var(--rs-sunken-2); color: var(--rs-ink-2); font-weight: 700; padding: 4px 9px; border-radius: 5px; font-size: 0.78rem; border: 1px solid var(--rs-line-2);"><i class="fa fa-pencil"></i> Draft (Unverified)</span>`;
 			}
 
 			let portionsPills = (d.portions || ['Regular']).map(p => `
-				<span class="badge badge-light" style="background: #eef2ff; color: #4f46e5; font-weight: 600; padding: 2px 7px; border-radius: 4px; margin-right: 3px; font-size: 0.75rem;">${p}</span>
+				<span class="badge badge-light" style="background: var(--rs-accent-soft); color: var(--rs-accent-ink); font-weight: 600; padding: 2px 7px; border-radius: 4px; margin-right: 3px; font-size: 0.75rem;">${p}</span>
 			`).join('');
 
-			let unmappedPill = d.unmapped_count > 0 ? `<span class="badge badge-danger" style="background: #fef2f2; color: #b91c1c; font-size: 0.72rem; margin-left: 4px;">${d.unmapped_count} unmapped</span>` : '';
+			let unmappedPill = d.unmapped_count > 0 ? `<span class="badge badge-danger" style="background: var(--rs-bad-soft); color: var(--rs-bad-ink); font-size: 0.72rem; margin-left: 4px;">${d.unmapped_count} unmapped</span>` : '';
 
 			let approveBtn = (d.recipe_status !== 'Approved' && d.has_ingredients) ? `
 				<button type="button" class="btn btn-success btn-xs btn-quick-approve-dish" data-item-id="${d.item_id}" data-dish-name="${frappe.utils.escape_html(d.name)}" title="${__('Approve and activate stock deduction')}">
@@ -759,16 +675,16 @@ class MenuManagement {
 						<div style="display: flex; align-items: center; gap: 10px;">
 							<img src="${d.image || '/assets/restaurant_management/images/dishes/placeholder.jpg'}" style="width: 36px; height: 36px; border-radius: 6px; object-fit: cover;" onerror="this.onerror=null; this.src='/assets/restaurant_management/images/dishes/placeholder.jpg';" />
 							<div>
-								<div style="font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 5px;">
+								<div style="font-weight: 700; color: var(--rs-ink); display: flex; align-items: center; gap: 5px;">
 									${dietMark}
 									<span>${frappe.utils.escape_html(d.name)}</span>
 								</div>
-								<div style="font-size: 0.75rem; color: #64748b;">${d.item_id} • ${d.formatted_price}</div>
+								<div style="font-size: 0.75rem; color: var(--rs-muted);">${d.item_id} • ${d.formatted_price}</div>
 							</div>
 						</div>
 					</td>
 					<td>
-						<span class="badge badge-secondary" style="background: #f8fafc; color: #334155; border: 1px solid #e2e8f0; font-size: 0.75rem; padding: 3px 7px;">${d.category}</span>
+						<span class="badge badge-secondary" style="background: var(--rs-sunken); color: var(--rs-ink-2); border: 1px solid var(--rs-line); font-size: 0.75rem; padding: 3px 7px;">${d.category}</span>
 					</td>
 					<td>
 						${portionsPills}
@@ -777,7 +693,7 @@ class MenuManagement {
 						${statusPill}
 					</td>
 					<td>
-						<div style="font-size: 0.8rem; color: #334155; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${frappe.utils.escape_html(d.ingredients_summary)}">
+						<div style="font-size: 0.8rem; color: var(--rs-ink-2); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${frappe.utils.escape_html(d.ingredients_summary)}">
 							${frappe.utils.escape_html(d.ingredients_summary)}
 						</div>
 						${unmappedPill}
@@ -884,16 +800,16 @@ class MenuManagement {
 		// Header HTML
 		let $header = d.get_field('recipe_header_html').$wrapper;
 		$header.html(`
-			<div style="display: flex; align-items: center; justify-content: space-between; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;">
+			<div style="display: flex; align-items: center; justify-content: space-between; background: var(--rs-sunken); border: 1px solid var(--rs-line); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;">
 				<div style="display: flex; align-items: center; gap: 12px;">
 					<img src="${dish.image || '/assets/restaurant_management/images/dishes/placeholder.jpg'}" style="width: 48px; height: 48px; border-radius: 6px; object-fit: cover;" onerror="this.onerror=null; this.src='/assets/restaurant_management/images/dishes/placeholder.jpg';" />
 					<div>
-						<h4 style="margin: 0; font-weight: 700; color: #1e293b;">${dish.name}</h4>
-						<div style="font-size: 0.8rem; color: #64748b;">${dish.category} • ₹${dish.price} • ID: ${dish.item_id}</div>
+						<h4 style="margin: 0; font-weight: 700; color: var(--rs-ink);">${dish.name}</h4>
+						<div style="font-size: 0.8rem; color: var(--rs-muted);">${dish.category} • ₹${dish.price} • ID: ${dish.item_id}</div>
 					</div>
 				</div>
 				<div>
-					<span class="badge" style="background: #e0e7ff; color: #4338ca; padding: 4px 8px; font-weight: 600; border-radius: 4px;">
+					<span class="badge" style="background: var(--rs-accent-soft); color: var(--rs-accent-ink); padding: 4px 8px; font-weight: 600; border-radius: 4px;">
 						<i class="fa fa-database"></i> ${__('Connected to Inventory')}
 					</span>
 				</div>
@@ -905,22 +821,22 @@ class MenuManagement {
 		function updateBanner(st) {
 			if (st === 'Approved') {
 				$banner.html(`
-					<div class="alert alert-success" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 8px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 0.82rem;">
-						<i class="fa fa-check-circle" style="color: #059669;"></i> <strong>Approved Recipe:</strong> Raw materials are confirmed. This recipe will automatically deduct exact quantities from Inventory and appear as confirmed requirements in KDS.
+					<div class="alert alert-success" style="background: var(--rs-ok-soft); border: 1px solid var(--rs-ok-line); color: var(--rs-ok-ink); padding: 8px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 0.82rem;">
+						<i class="fa fa-check-circle" style="color: var(--rs-ok-ink);"></i> <strong>Approved Recipe:</strong> Raw materials are confirmed. This recipe will automatically deduct exact quantities from Inventory and appear as confirmed requirements in KDS.
 					</div>
 				`);
 				d.get_primary_btn().text(__('Save & Keep Approved'));
 			} else if (st === 'Pending Approval') {
 				$banner.html(`
-					<div class="alert alert-warning" style="background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 8px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 0.82rem;">
-						<i class="fa fa-clock-o" style="color: #d97706;"></i> <strong>Pending Approval:</strong> Recipe measurements are undergoing culinary review. Inventory will NOT be deducted until signed off.
+					<div class="alert alert-warning" style="background: var(--rs-warn-soft); border: 1px solid var(--rs-warn-line); color: var(--rs-warn-ink); padding: 8px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 0.82rem;">
+						<i class="fa fa-clock-o" style="color: var(--rs-warn-ink);"></i> <strong>Pending Approval:</strong> Recipe measurements are undergoing culinary review. Inventory will NOT be deducted until signed off.
 					</div>
 				`);
 				d.get_primary_btn().text(__('Approve Recipe'));
 			} else {
 				$banner.html(`
-					<div class="alert alert-info" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; padding: 8px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 0.82rem;">
-						<i class="fa fa-pencil" style="color: #64748b;"></i> <strong>Draft Recipe:</strong> Suggested quantities are unverified. Inventory deduction is strictly blocked until approved.
+					<div class="alert alert-info" style="background: var(--rs-sunken-2); border: 1px solid var(--rs-line-2); color: var(--rs-ink-2); padding: 8px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 0.82rem;">
+						<i class="fa fa-pencil" style="color: var(--rs-muted);"></i> <strong>Draft Recipe:</strong> Suggested quantities are unverified. Inventory deduction is strictly blocked until approved.
 					</div>
 				`);
 				d.get_primary_btn().text(__('Approve Recipe'));
@@ -958,8 +874,8 @@ class MenuManagement {
 				`).join('');
 
 				let mapPill = ing.is_mapped 
-					? `<span class="badge badge-success" style="background: #ecfdf5; color: #047857; font-size: 0.72rem;"><i class="fa fa-link"></i> Mapped</span>`
-					: `<span class="badge badge-warning" style="background: #fffbeb; color: #b45309; font-size: 0.72rem;"><i class="fa fa-chain-broken"></i> Unmapped</span>`;
+					? `<span class="badge badge-success" style="background: var(--rs-ok-soft); color: var(--rs-ok-ink); font-size: 0.72rem;"><i class="fa fa-link"></i> Mapped</span>`
+					: `<span class="badge badge-warning" style="background: var(--rs-warn-soft); color: var(--rs-warn-ink); font-size: 0.72rem;"><i class="fa fa-chain-broken"></i> Unmapped</span>`;
 
 				ingRowsHtml += `
 					<tr class="recipe-ing-row" data-idx="${idx}">
@@ -986,7 +902,7 @@ class MenuManagement {
 							${mapPill}
 						</td>
 						<td style="text-align: center; vertical-align: middle;">
-							<button type="button" class="btn btn-default btn-xs btn-remove-ing" style="color: #dc2626;" title="${__('Remove ingredient')}">
+							<button type="button" class="btn btn-default btn-xs btn-remove-ing" style="color: var(--rs-bad-ink);" title="${__('Remove ingredient')}">
 								<i class="fa fa-trash"></i>
 							</button>
 						</td>
@@ -995,18 +911,18 @@ class MenuManagement {
 			});
 
 			$editor.html(`
-				<div class="recipe-portion-editor-box" style="background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px;">
+				<div class="recipe-portion-editor-box" style="background: var(--rs-surface); border: 1px solid var(--rs-line); border-radius: 8px; padding: 14px;">
 					<!-- Portion Bar -->
-					<div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px;">
+					<div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--rs-line); padding-bottom: 10px; margin-bottom: 14px;">
 						<div style="display: flex; align-items: center; gap: 4px;">
-							<strong style="color: #475569; font-size: 0.85rem; margin-right: 6px;">${__('Portions:')}</strong>
+							<strong style="color: var(--rs-ink-2); font-size: 0.85rem; margin-right: 6px;">${__('Portions:')}</strong>
 							${portionTabsHtml}
 							<button type="button" class="btn btn-default btn-xs btn-add-portion" style="margin-left: 6px;">
 								<i class="fa fa-plus"></i> ${__('Add Portion')}
 							</button>
 						</div>
 						<div style="display: flex; align-items: center; gap: 8px;">
-							<label style="font-size: 0.8rem; color: #475569; margin: 0;">${__('Prep Wastage %:')}</label>
+							<label style="font-size: 0.8rem; color: var(--rs-ink-2); margin: 0;">${__('Prep Wastage %:')}</label>
 							<input type="number" step="0.5" min="0" max="100" class="form-control portion-wastage-input input-sm" style="width: 70px; display: inline-block;" value="${pData.wastage_pct || 0}" />
 						</div>
 					</div>
@@ -1014,7 +930,7 @@ class MenuManagement {
 					<!-- Ingredients Table -->
 					<table class="table table-bordered table-condensed recipe-ingredients-table" style="font-size: 0.82rem; margin-bottom: 10px;">
 						<thead>
-							<tr style="background: #f8fafc; color: #475569;">
+							<tr style="background: var(--rs-sunken); color: var(--rs-ink-2);">
 								<th style="width: 25%;">${__('Ingredient Name')}</th>
 								<th style="width: 33%;">${__('Linked Inventory Item')}</th>
 								<th style="width: 12%;">${__('Qty')}</th>
@@ -1025,15 +941,15 @@ class MenuManagement {
 							</tr>
 						</thead>
 						<tbody class="recipe-ingredients-tbody">
-							${ingRowsHtml || `<tr><td colspan="7" style="text-align: center; color: #94a3b8; font-style: italic; padding: 16px;">${__('No ingredients added for this portion yet. Click "+ Add Ingredient" below.')}</td></tr>`}
+							${ingRowsHtml || `<tr><td colspan="7" style="text-align: center; color: var(--rs-faint); font-style: italic; padding: 16px;">${__('No ingredients added for this portion yet. Click "+ Add Ingredient" below.')}</td></tr>`}
 						</tbody>
 					</table>
 
 					<div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
-						<button type="button" class="btn btn-default btn-sm btn-add-ing-row" style="color: #4f46e5; font-weight: 600;">
+						<button type="button" class="btn btn-default btn-sm btn-add-ing-row" style="color: var(--rs-accent-ink); font-weight: 600;">
 							<i class="fa fa-plus"></i> ${__('Add Ingredient')}
 						</button>
-						<span style="font-size: 0.75rem; color: #64748b;">
+						<span style="font-size: 0.75rem; color: var(--rs-muted);">
 							<i class="fa fa-info-circle"></i> ${__('Unit conversions (e.g. 120 g -> 0.12 kg) are calculated automatically on inventory deduction.')}
 						</span>
 					</div>
@@ -1277,7 +1193,9 @@ class MenuManagement {
 				fieldname: 'description',
 				fieldtype: 'Small Text',
 				default: isEdit ? (item.description || '') : ''
-			}
+			},
+			{ fieldtype: 'Section Break', label: __('Portions and add-ons') },
+			{ fieldname: 'options_html', fieldtype: 'HTML' }
 		];
 
 		let d = new frappe.ui.Dialog({
@@ -1285,9 +1203,12 @@ class MenuManagement {
 			fields: fields,
 			primary_action_label: isEdit ? __('Save Changes') : __('Add Dish'),
 			primary_action: function (values) {
+				const read = kind => d.get_field('options_html').$wrapper.find(`.opt-list[data-kind="${kind}"] .opt-row`).get().map(row => Object.fromEntries($(row).find('input').get().map(i => [i.name, i.value.trim()]))).filter(o => o.name);
+				const portions = read('portion');
+				const addons = read('addon');
+				if ([...portions, ...addons].some(o => o.price === '')) return frappe.msgprint(__('Please enter a price for every portion and add-on.'));
 				let imageUrl = d.get_field('photo_html').$wrapper.find('#dish-dialog-image-url').val().trim();
 
-				d.hide();
 				frappe.call({
 					method: 'restaurant_management.restaurant_management.page.restaurant_menu_management.restaurant_menu_management.save_item',
 					args: {
@@ -1298,11 +1219,14 @@ class MenuManagement {
 						is_veg: values.is_veg ? 1 : 0,
 						image: imageUrl,
 						description: values.description || '',
+						portions: JSON.stringify(portions),
+						addons: JSON.stringify(addons),
 						recipe: isEdit ? JSON.stringify(item.recipe || {}) : '{}',
 						available: values.available ? 1 : 0
 					},
 					callback: function (r) {
 						if (r.message) {
+							d.hide();
 							frappe.show_alert({
 								message: isEdit
 									? __('Menu item "{0}" updated successfully.', [values.name])
@@ -1315,6 +1239,12 @@ class MenuManagement {
 				});
 			}
 		});
+
+		const row = (kind, o = {}) => `<div class="opt-row"><input class="form-control" name="name" placeholder="${kind === 'portion' ? __('Half') : __('Extra cheese')}" value="${frappe.restaurant.esc(o.name || '')}" aria-label="${__('Name')}"><input class="form-control" name="price" type="number" min="0" step="0.01" placeholder="₹" value="${o.price ?? ''}" aria-label="${__('Price')}">${kind === 'portion' ? `<input class="form-control" name="stock_factor" type="number" min="0.1" max="20" step="0.1" value="${o.stock_factor ?? 1}" aria-label="${__('Recipe share')}" title="${__('How much of the recipe it uses: 1 is the full recipe, 0.5 is half')}">` : ''}<button type="button" class="btn btn-default opt-remove" title="${__('Remove')}">${frappe.restaurant.icon('x')}</button></div>`;
+		const block = (kind, title, hint, list) => `<div class="opt-block"><b>${title}</b><p>${hint}</p><div class="opt-list" data-kind="${kind}">${(list || []).map(o => row(kind, o)).join('')}</div><button type="button" class="btn btn-default btn-sm opt-add" data-kind="${kind}">${kind === 'portion' ? __('Add a portion') : __('Add an add-on')}</button></div>`;
+		d.get_field('options_html').$wrapper.html(`<div class="opt-grid">${block('portion', __('Portions'), __('Name, price, and share of the recipe used. Leave empty for one size.'), isEdit ? item.portions : [])}${block('addon', __('Add-ons'), __('Name and extra price.'), isEdit ? item.addons : [])}</div>`)
+			.on('click', '.opt-add', function () { $(this).prev().append(row(this.dataset.kind)).find('.opt-row:last input:first').focus(); })
+			.on('click', '.opt-remove', function () { $(this).closest('.opt-row').remove(); });
 
 		// Build photo upload & preview inside photo_html
 		let $photoWrapper = d.get_field('photo_html').$wrapper;

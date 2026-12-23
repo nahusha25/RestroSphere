@@ -4,7 +4,7 @@
 frappe.pages['restaurant-reports'].on_page_load = function (wrapper) {
 	let page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __('Reports & Analytics — RestroSphere'),
+		title: __('Reports'),
 		single_column: true
 	});
 
@@ -842,7 +842,7 @@ class RestaurantReportsPage {
 		} else {
 			let leastHtml = menu.least_selling.map(d => `
 				<tr>
-					<td><code style="color: #64748b;">${d.item_id || '--'}</code></td>
+					<td><code style="color: var(--rs-muted);">${d.item_id || '--'}</code></td>
 					<td><strong style="color: var(--rr-text-dark);">${d.name}</strong></td>
 					<td><span class="badge badge-light">${d.category}</span></td>
 					<td>${d.formatted_price}</td>

@@ -3,9 +3,11 @@
 
 import frappe
 from restaurant_management.restaurant_management.services.restaurant_store import RestaurantStore
+from restaurant_management.restaurant_management.services.store_utils import staff_only
 
 
 @frappe.whitelist()
+@staff_only
 def get_reports_data(period="today", from_date=None, to_date=None):
 	"""
 	Returns comprehensive analytical and operational reports for RestroSphere.

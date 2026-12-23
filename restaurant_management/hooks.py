@@ -25,7 +25,11 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 # app_include_css = "/assets/restaurant_management/css/restaurant_management.css"
-app_include_js = "/assets/restaurant_management/js/restaurant_management.js"
+app_include_js = [
+	"/assets/restaurant_management/js/restaurant_management.js",
+	"/assets/restaurant_management/js/shell.js",
+	"/assets/restaurant_management/js/pos.js",
+]
 
 # include js, css files in header of web template
 # web_include_css = "/assets/restaurant_management/css/restaurant_management.css"
@@ -210,6 +214,12 @@ app_include_js = "/assets/restaurant_management/js/restaurant_management.js"
 
 # Request Events
 # ----------------
+app_include_css = "/assets/restaurant_management/css/restrosphere.css"
+
+before_install = "restaurant_management.setup_roles.create_roles"
+before_migrate = ["restaurant_management.setup_roles.create_roles"]
+extend_bootinfo = "restaurant_management.setup_roles.extend_bootinfo"
+
 before_request = ["restaurant_management.utils.before_request"]
 # after_request = ["restaurant_management.utils.after_request"]
 
@@ -231,4 +241,5 @@ fixtures = [
 	}
 ]
 
-
+# Stay & Dine asks this before a guest checks out, so food that is still cooking is never left unpaid
+hotel_open_orders = "restaurant_management.restaurant_management.services.hotel_link.open_orders_for_stay"

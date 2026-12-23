@@ -3,9 +3,11 @@
 
 import frappe
 from restaurant_management.restaurant_management.services.restaurant_store import RestaurantStore
+from restaurant_management.restaurant_management.services.store_utils import staff_only
 
 
 @frappe.whitelist()
+@staff_only
 def get_kds_data(area=None, search=None):
 	"""
 	Returns active kitchen tickets grouped into 3 columns (Confirmed, Preparing, Ready),
@@ -15,6 +17,7 @@ def get_kds_data(area=None, search=None):
 
 
 @frappe.whitelist()
+@staff_only
 def update_order_status(order_id, status):
 	"""
 	Updates kitchen order lifecycle status:
@@ -27,6 +30,7 @@ def update_order_status(order_id, status):
 
 
 @frappe.whitelist()
+@staff_only
 def get_kitchen_stock_summary(category=None, search=None):
 	"""
 	Returns inventory items separated by warehouse and kitchen stock with recent movements.
@@ -35,6 +39,7 @@ def get_kitchen_stock_summary(category=None, search=None):
 
 
 @frappe.whitelist()
+@staff_only
 def transfer_warehouse_to_kitchen(item_name=None, item_code=None, qty=0, staff_name=None, reason=""):
 	"""
 	Transfers ingredients from warehouse storage to kitchen for active preparation.
@@ -45,6 +50,7 @@ def transfer_warehouse_to_kitchen(item_name=None, item_code=None, qty=0, staff_n
 
 
 @frappe.whitelist()
+@staff_only
 def transfer_kitchen_to_warehouse(item_name=None, item_code=None, qty=0, staff_name=None, reason=""):
 	"""
 	Transfers unused ingredients from kitchen back to warehouse storage.
@@ -55,10 +61,12 @@ def transfer_kitchen_to_warehouse(item_name=None, item_code=None, qty=0, staff_n
 
 
 @frappe.whitelist()
+@staff_only
 def reset_demo_data():
 	"""
 	Resets demo data to baseline.
 	"""
+	frappe.only_for("System Manager")
 	RestaurantStore.reset_to_default()
 	return RestaurantStore.get_kds_data()
 

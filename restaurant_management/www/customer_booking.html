@@ -501,8 +501,9 @@
 			}
 		}
 	</style>
+	<link rel="stylesheet" href="/assets/restaurant_management/css/guest.css">
 </head>
-<body>
+<body class="entry-page">
 
 	<!-- Brand Header -->
 	<header class="brand-header">
@@ -533,7 +534,7 @@
 			<p class="hero-subtitle">{% if hotel_installed %}Choose a room stay or a dining reservation below for instant confirmation.{% else %}Reserve in under a minute and get instant confirmation.{% endif %}</p>
 		</section>
 
-		<section class="choices-grid"{% if not hotel_installed %} style="grid-template-columns:minmax(0,520px);justify-content:center"{% endif %}>
+		<section class="choices-grid"{% if not hotel_installed %} style="grid-template-columns:minmax(0,440px)"{% endif %}>
 			{% if hotel_installed %}
 			<!-- Option 1: Book a Room (needs the hotel app) -->
 			<div class="choice-card hotel" id="card-hotel">

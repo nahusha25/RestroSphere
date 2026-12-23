@@ -4,15 +4,15 @@
    ============================================================================= */
 
 :root {
-	--rr-bg: #f8fafc;
-	--rr-card-bg: #ffffff;
-	--rr-text-dark: #0f172a;
-	--rr-text-muted: #64748b;
-	--rr-border: #e2e8f0;
-	--rr-primary: #4f46e5;
-	--rr-success: #059669;
-	--rr-warning: #d97706;
-	--rr-danger: #dc2626;
+	--rr-bg: var(--rs-sunken);
+	--rr-card-bg: var(--rs-surface);
+	--rr-text-dark: var(--rs-ink);
+	--rr-text-muted: var(--rs-muted);
+	--rr-border: var(--rs-line);
+	--rr-primary: var(--rs-accent);
+	--rr-success: var(--rs-ok-ink);
+	--rr-warning: var(--rs-warn-ink);
+	--rr-danger: var(--rs-bad-ink);
 	--rr-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 	--rr-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
 }
@@ -52,7 +52,7 @@
 .rr-brand-logo-frame {
 	width: 52px;
 	height: 52px;
-	background: #0f172a;
+	background: var(--rs-solid);
 	border-radius: 10px;
 	display: flex;
 	align-items: center;
@@ -62,7 +62,7 @@
 }
 
 .rr-monogram {
-	color: #f8fafc;
+	color: var(--rs-sunken);
 	font-weight: 800;
 	font-size: 1.35rem;
 	letter-spacing: 0.05em;
@@ -95,9 +95,9 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 0.35rem;
-	background: #eef2ff;
+	background: var(--rs-accent-soft);
 	color: var(--rr-primary);
-	border: 1px solid #c7d2fe;
+	border: 1px solid var(--rs-accent-line);
 	padding: 0.2rem 0.65rem;
 	border-radius: 9999px;
 	font-size: 0.76rem;
@@ -134,7 +134,7 @@
 }
 
 .rr-info-chip {
-	background: #f1f5f9;
+	background: var(--rs-sunken-2);
 	border: 1px solid var(--rr-border);
 	padding: 0.45rem 0.85rem;
 	border-radius: 8px;
@@ -155,26 +155,26 @@
 	gap: 0.45rem;
 	cursor: pointer;
 	border: 1px solid var(--rr-border);
-	background: #ffffff;
+	background: var(--rs-surface);
 	color: var(--rr-text-dark);
 	transition: all 0.15s ease;
 }
 
 .btn-rr-action:hover {
-	background: #f1f5f9;
-	border-color: #cbd5e1;
+	background: var(--rs-sunken-2);
+	border-color: var(--rs-line-2);
 }
 
 .btn-rr-primary {
 	background: var(--rr-primary);
 	border-color: var(--rr-primary);
-	color: #ffffff;
+	color: var(--rs-on-solid);
 }
 
 .btn-rr-primary:hover {
-	background: #4338ca;
-	border-color: #4338ca;
-	color: #ffffff;
+	background: var(--rs-accent-ink);
+	border-color: var(--rs-accent-ink);
+	color: var(--rs-on-solid);
 }
 
 /* =============================================================================
@@ -214,7 +214,7 @@
 }
 
 .rr-period-btn {
-	background: #f8fafc;
+	background: var(--rs-sunken);
 	border: 1px solid var(--rr-border);
 	padding: 0.35rem 0.85rem;
 	border-radius: 6px;
@@ -226,14 +226,14 @@
 }
 
 .rr-period-btn:hover {
-	background: #f1f5f9;
+	background: var(--rs-sunken-2);
 	color: var(--rr-text-dark);
 }
 
 .rr-period-btn.active {
 	background: var(--rr-primary);
 	border-color: var(--rr-primary);
-	color: #ffffff;
+	color: var(--rs-on-solid);
 	box-shadow: 0 1px 3px rgba(79, 70, 229, 0.3);
 }
 
@@ -253,11 +253,11 @@
 	padding: 0.35rem 0.65rem;
 	font-size: 0.82rem;
 	color: var(--rr-text-dark);
-	background: #ffffff;
+	background: var(--rs-surface);
 }
 
 .rr-period-display-badge {
-	background: #f1f5f9;
+	background: var(--rs-sunken-2);
 	border: 1px solid var(--rr-border);
 	padding: 0.35rem 0.85rem;
 	border-radius: 6px;
@@ -326,12 +326,12 @@
 	flex-shrink: 0;
 }
 
-.kpi-revenue .rr-kpi-icon { background: #ecfdf5; color: #059669; }
-.kpi-orders .rr-kpi-icon { background: #eff6ff; color: #2563eb; }
-.kpi-aov .rr-kpi-icon { background: #fdf2f8; color: #db2777; }
-.kpi-paid-bills .rr-kpi-icon { background: #ecfeff; color: #0891b2; }
-.kpi-pending .rr-kpi-icon { background: #fff7ed; color: #ea580c; }
-.kpi-cancelled .rr-kpi-icon { background: #fef2f2; color: #dc2626; }
+.kpi-revenue .rr-kpi-icon { background: var(--rs-ok-soft); color: var(--rs-ok-ink); }
+.kpi-orders .rr-kpi-icon { background: var(--rs-info-soft); color: var(--rs-info); }
+.kpi-aov .rr-kpi-icon { background: var(--rs-info-soft); color: var(--rs-info); }
+.kpi-paid-bills .rr-kpi-icon { background: var(--rs-info-soft); color: var(--rs-info); }
+.kpi-pending .rr-kpi-icon { background: var(--rs-accent-soft); color: var(--rs-accent-ink); }
+.kpi-cancelled .rr-kpi-icon { background: var(--rs-bad-soft); color: var(--rs-bad-ink); }
 
 .rr-kpi-value {
 	font-size: 1.6rem;
@@ -360,10 +360,10 @@
 	display: inline-block;
 }
 
-.badge-positive { background: #dcfce7; color: #15803d; }
-.badge-neutral { background: #f1f5f9; color: #475569; }
-.badge-warning { background: #fef3c7; color: #b45309; }
-.badge-danger { background: #fee2e2; color: #b91c1c; }
+.badge-positive { background: var(--rs-ok-soft); color: var(--rs-ok-ink); }
+.badge-neutral { background: var(--rs-sunken-2); color: var(--rs-ink-2); }
+.badge-warning { background: var(--rs-warn-soft); color: var(--rs-warn-ink); }
+.badge-danger { background: var(--rs-bad-soft); color: var(--rs-bad-ink); }
 
 /* =============================================================================
    4. Section Blocks & Standard Card Styles
@@ -411,7 +411,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	background: #ffffff;
+	background: var(--rs-surface);
 }
 
 .rr-card-title {
@@ -434,7 +434,7 @@
 	font-size: 0.75rem;
 	font-weight: 600;
 	padding: 0.25rem 0.6rem;
-	background: #f1f5f9;
+	background: var(--rs-sunken-2);
 	color: var(--rr-text-muted);
 	border: 1px solid var(--rr-border);
 	border-radius: 6px;
@@ -489,7 +489,7 @@
 .rr-chart-bar {
 	width: 100%;
 	max-width: 42px;
-	background: #818cf8;
+	background: var(--rs-accent);
 	border-radius: 4px 4px 0 0;
 	transition: height 0.3s ease, background 0.15s ease;
 	position: relative;
@@ -500,14 +500,14 @@
 }
 
 .rr-chart-bar-group:hover .rr-chart-bar {
-	background: #4338ca;
+	background: var(--rs-accent-ink);
 }
 
 .rr-bar-tooltip {
 	position: absolute;
 	top: -38px;
-	background: #0f172a;
-	color: #ffffff;
+	background: var(--rs-solid);
+	color: var(--rs-on-solid);
 	font-size: 0.72rem;
 	font-weight: 600;
 	padding: 0.25rem 0.5rem;
@@ -538,7 +538,7 @@
    6. GST 5% Tax Audit Summary Box
    ============================================================================= */
 .rr-gst-box {
-	background: #f8fafc;
+	background: var(--rs-sunken);
 	border: 1px solid var(--rr-border);
 	border-radius: 8px;
 	padding: 1.15rem;
@@ -590,7 +590,7 @@
 }
 
 .rr-table th {
-	background: #f8fafc;
+	background: var(--rs-sunken);
 	color: var(--rr-text-muted);
 	font-weight: 600;
 	font-size: 0.75rem;
@@ -602,13 +602,13 @@
 
 .rr-table td {
 	padding: 0.85rem 1rem;
-	border-bottom: 1px solid #f1f5f9;
+	border-bottom: 1px solid var(--rs-sunken-2);
 	color: var(--rr-text-dark);
 	vertical-align: middle;
 }
 
 .rr-table tr:hover td {
-	background: #f8fafc;
+	background: var(--rs-sunken);
 }
 
 .rr-table tr:last-child td {
@@ -625,18 +625,18 @@
 	text-transform: capitalize;
 }
 
-.badge-confirmed { background: #e0e7ff; color: #4338ca; }
-.badge-preparing { background: #fef3c7; color: #b45309; }
-.badge-ready { background: #d1fae5; color: #047857; }
-.badge-served { background: #dcfce7; color: #15803d; }
-.badge-billed { background: #e0f2fe; color: #0369a1; }
-.badge-paid { background: #d1fae5; color: #059669; }
-.badge-cancelled { background: #fee2e2; color: #b91c1c; }
+.badge-confirmed { background: var(--rs-accent-soft); color: var(--rs-accent-ink); }
+.badge-preparing { background: var(--rs-warn-soft); color: var(--rs-warn-ink); }
+.badge-ready { background: var(--rs-ok-soft); color: var(--rs-ok-ink); }
+.badge-served { background: var(--rs-ok-soft); color: var(--rs-ok-ink); }
+.badge-billed { background: var(--rs-info-soft); color: var(--rs-info-ink); }
+.badge-paid { background: var(--rs-ok-soft); color: var(--rs-ok-ink); }
+.badge-cancelled { background: var(--rs-bad-soft); color: var(--rs-bad-ink); }
 
 /* Progress Mini Bars */
 .rr-progress-bar-wrap {
 	height: 6px;
-	background: #f1f5f9;
+	background: var(--rs-sunken-2);
 	border-radius: 9999px;
 	overflow: hidden;
 	margin-top: 0.35rem;

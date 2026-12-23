@@ -56,6 +56,7 @@ def _build_sandbox():
 	"""Returns a RestaurantStore whose data lives in memory, isolated to this run."""
 
 	class SandboxStore(RestaurantStore):
+		uses_file_lock = False
 		_memory = copy.deepcopy(DEFAULT_DATA)
 
 		@classmethod
@@ -240,7 +241,7 @@ class ServiceSimulator:
 		self.log(
 			"order",
 			tb=self.table_index[table["table_no"]],
-			b=batch["batch_id"].replace("ORD-2026-", "#"),
+			b="#" + batch["batch_id"].split("-", 2)[2],
 			r=batch["round"],
 			via=via,
 			d=[[self.menu_index[i["item_id"]], i["qty"]] for i in batch["items"]],
@@ -260,7 +261,7 @@ class ServiceSimulator:
 			for entry in order.get("consumed_ingredients", [])[already_used:]:
 				index = self.inventory_index[entry["ingredient"]]
 				used[index] = round(used.get(index, 0) + entry["qty"], 3)
-			self.log("cook", b=batch["batch_id"].replace("ORD-2026-", "#"), u=[[i, q] for i, q in used.items()])
+			self.log("cook", b="#" + batch["batch_id"].split("-", 2)[2], u=[[i, q] for i, q in used.items()])
 			self.reorder_if_low()
 			categories = [self.menu[self.menu_index[i["item_id"]]]["category"] for i in batch["items"]]
 			slowest = max(self.rng.uniform(*COOK_MINUTES.get(c, (6, 10))) for c in categories)
@@ -270,13 +271,13 @@ class ServiceSimulator:
 		self.free_cooks += 1
 		self.store.update_kitchen_status(batch["batch_id"], "Ready")
 		self.ticket_minutes.append(self.now - ordered_at)
-		self.log("ready", b=batch["batch_id"].replace("ORD-2026-", "#"), m=round(self.now - ordered_at, 1))
+		self.log("ready", b="#" + batch["batch_id"].split("-", 2)[2], m=round(self.now - ordered_at, 1))
 		self.at(self.rng.uniform(0.8, 2.2), self.serve, table, party, order, batch)
 		self.start_cooking()
 
 	def serve(self, table, party, order, batch):
 		self.store.update_kitchen_status(batch["batch_id"], "Served")
-		self.log("serve", tb=self.table_index[table["table_no"]], b=batch["batch_id"].replace("ORD-2026-", "#"))
+		self.log("serve", tb=self.table_index[table["table_no"]], b="#" + batch["batch_id"].split("-", 2)[2])
 		if batch["round"] == 1 and self.rng.random() < 0.5:
 			self.at(self.rng.uniform(14, 22), self.place_second_round, table, party, order)
 		else:

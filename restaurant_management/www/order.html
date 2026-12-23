@@ -1189,6 +1189,7 @@
 			}
 		}
 	</style>
+	<link rel="stylesheet" href="/assets/restaurant_management/css/guest.css">
 </head>
 <body>
 
@@ -1264,11 +1265,11 @@
 		<div class="guest-service-bar" id="guestServiceBar" style="display: none;">
 			<div class="service-actions-row">
 				<button type="button" class="btn-service-action btn-call-waiter" id="btnCallWaiter">
-					<span class="service-action-icon">🔔</span>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0M3.3 15.3A1 1 0 0 0 4 17h16a1 1 0 0 0 .7-1.7C19.4 14 18 12.5 18 8A6 6 0 0 0 6 8c0 4.500-1.400 6-2.700 7.300"/></svg>
 					<span class="service-action-label" id="lblCallWaiter">Call waiter</span>
 				</button>
 				<button type="button" class="btn-service-action btn-request-bill" id="btnRequestBill">
-					<span class="service-action-icon">🧾</span>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1ZM8 8h8M8 12h8M8 16h5"/></svg>
 					<span class="service-action-label" id="lblRequestBill">Request bill</span>
 				</button>
 			</div>
@@ -1295,19 +1296,19 @@
 		<div class="controls-bar">
 			<div class="search-input-wrap">
 				<span class="search-icon">🔍</span>
-				<input type="text" class="search-input" id="dishSearch" placeholder="Search dishes (e.g. Biryani, Paneer, Tikka)..." autocomplete="off">
+				<input type="text" class="search-input" id="dishSearch" placeholder="What are you craving?" aria-label="Search dishes" autocomplete="off">
 			</div>
 			<div class="veg-toggle-btn" id="vegFilterBtn">
 				<span class="veg-dot-icon"></span>
-				<span>Veg Only</span>
+				<span>Veg</span>
 			</div>
 		</div>
 
 		<!-- Category Horizontal Scroll Strip -->
 		<div class="category-strip" id="categoryStrip">
-			<div class="cat-pill active" data-cat="all">All Dishes</div>
+			<button type="button" class="cat-pill active" data-cat="all">Everything</button>
 			{% for cat in categories %}
-				<div class="cat-pill" data-cat="{{ cat }}">{{ cat }}</div>
+				<button type="button" class="cat-pill" data-cat="{{ cat }}">{{ cat }}</button>
 			{% endfor %}
 		</div>
 
@@ -1326,8 +1327,8 @@
 				<span class="cart-total" id="cartTotalText">₹0</span>
 			</div>
 			<button type="button" class="btn-view-cart" id="btnOpenCartModal">
-				<span>View Order / Bill</span>
-				<span id="cartCountBadge" style="background: rgba(255,255,255,0.25); border-radius: 12px; padding: 2px 7px; font-size: 0.8rem;">0</span>
+				<span>View order</span>
+				<span id="cartCountBadge" hidden>0</span>
 			</button>
 		</div>
 	</footer>
@@ -1336,7 +1337,7 @@
 	<div class="modal-backdrop" id="cartModalBackdrop">
 		<div class="modal-sheet">
 			<div class="modal-header">
-				<div class="modal-title">Table {{ table_no }} • Order & Bill</div>
+				<div class="modal-title">Your order</div>
 				<button type="button" class="btn-close-modal" id="btnCloseCartModal">&times;</button>
 			</div>
 
@@ -1345,13 +1346,13 @@
 
 				<!-- Section A: Current items to order -->
 				<div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 0.5rem; display: flex; justify-content: space-between;">
-					<span>New Items to Order</span>
+					<span>New dishes</span>
 					<span id="cartItemsSubtotalText" style="color: #64748b; font-weight: 500;"></span>
 				</div>
 
 				<div id="cartItemsList">
 					<div style="text-align: center; color: #94a3b8; padding: 1rem; font-size: 0.85rem;">
-						No new items selected yet. Tap + Add on any dish!
+						Nothing new yet. Tap Add on any dish.
 					</div>
 				</div>
 
@@ -1363,7 +1364,7 @@
 				<!-- Section B: Live Active Orders for Table -->
 				<div class="active-rounds-section" id="activeRoundsSection" style="display: none;">
 					<div style="font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 0.5rem;">
-						Dishes Already Ordered in this Visit
+						Already ordered
 					</div>
 					<div id="activeRoundsList"></div>
 				</div>
@@ -1446,7 +1447,7 @@
 		const CSRF_TOKEN = (window.frappe && window.frappe.csrf_token) || "{{ frappe.session.csrf_token }}" || "";
 
 		// Client State
-		let cart = {}; // item_id -> { item: object, qty: number, notes: string }
+		let cart = {}; // line key -> { key, item, qty, portion, addons, price }
 		const URL_PARAMS = new URLSearchParams(window.location.search);
 		const URL_TOKEN = (URL_PARAMS.get("token") || URL_PARAMS.get("code") || "").trim();
 		const HAS_URL_TOKEN = Boolean(URL_TOKEN);
@@ -1485,11 +1486,11 @@
 		}
 
 		function getStatusHeadline(normStatus) {
-			if (normStatus === "Preparing") return "<strong>Preparing your order</strong> — Our kitchen is cooking your dishes fresh now.";
-			if (normStatus === "Ready") return "<strong>Ready to serve!</strong> — Your food is plated and on its way to you.";
-			if (normStatus === "Served") return "<strong>Served</strong> — Enjoy your meal! Let us know if you need anything else.";
+			if (normStatus === "Preparing") return "<strong>Preparing your order</strong> Our kitchen is cooking your dishes fresh now.";
+			if (normStatus === "Ready") return "<strong>Ready to serve!</strong> Your food is plated and on its way to you.";
+			if (normStatus === "Served") return "<strong>Served</strong> Enjoy your meal! Let us know if you need anything else.";
 			if (normStatus === "Cancelled") return "This order was cancelled. Please ask your server for assistance.";
-			return "<strong>Order confirmed</strong> — Sent to the kitchen and queued for preparation.";
+			return "<strong>Order confirmed</strong> Sent to the kitchen and queued for preparation.";
 		}
 
 		function escapeHtmlText(val) {
@@ -1603,6 +1604,13 @@
 
 		// Initialize
 		document.addEventListener("DOMContentLoaded", function() {
+			document.querySelectorAll(".cat-pill").forEach(pill => {
+				const cat = pill.dataset.cat;
+				const dish = RAW_MENU.find(d => d.image && (cat === "all" || d.category === cat));
+				const photo = document.createElement("i");
+				if (dish) photo.style.backgroundImage = `url("${encodeURI(dish.image)}")`;
+				pill.prepend(photo);
+			});
 			setupEventListeners();
 			renderMenu();
 			refreshTableState();
@@ -1676,8 +1684,8 @@
 					msg.innerHTML = `<strong>${TABLE_NO}</strong> Active • Guest: <strong>${gName || 'Hotel Guest'}</strong>`;
 					action.innerHTML = `<span style="font-size: 0.78rem; color: #047857; font-weight: 600;">Room Service Active</span>`;
 				} else {
-					msg.innerHTML = `Table <strong>${TABLE_NO}</strong> Active • Visit Passcode: <span class="passcode-pill">${verifiedPasscode}</span>`;
-					action.innerHTML = `<span style="font-size: 0.78rem; color: #047857; font-weight: 600;">Ordering Active</span>`;
+					msg.innerHTML = `You're at table <strong>${TABLE_NO}</strong>. Friends can join with code <span class="passcode-pill">${escapeHtmlText(verifiedPasscode)}</span>`;
+					action.innerHTML = "";
 				}
 				if (serviceBar) {
 					serviceBar.style.display = "block";
@@ -1710,7 +1718,7 @@
 					msg.innerHTML = `<strong>${TABLE_NO}</strong> is checked in • Enter stay token to order`;
 					action.innerHTML = `<button type="button" class="btn-unlock-visit" id="btnOpenPasscodeModal" onclick="openPasscodeModal()">Enter Stay Passcode</button>`;
 				} else {
-					msg.innerHTML = `Table <strong>${TABLE_NO}</strong> is seated • Enter passcode to order`;
+					msg.innerHTML = `Enter your table code to order`;
 					action.innerHTML = `<button type="button" class="btn-unlock-visit" id="btnOpenPasscodeModal" onclick="openPasscodeModal()">Enter Passcode</button>`;
 				}
 				if (serviceBar) serviceBar.style.display = "none";
@@ -2042,23 +2050,23 @@
 			const card = document.createElement("div");
 			card.className = `dish-card ${item.available ? '' : 'unavailable'}`;
 
-			let inCartQty = cart[item.item_id] ? cart[item.item_id].qty : 0;
+			let inCartQty = countInCart(item.item_id);
 
+			const portions = item.portions || [];
+			const price = portions.length ? Math.min(...portions.map(p => p.price)) : item.price;
 			card.innerHTML = `
 				<div class="dish-img-wrap">
-					<img src="${item.image || '/assets/restaurant_management/images/dishes/placeholder.jpg'}" alt="${item.name}" class="dish-img" loading="lazy">
-					<div class="diet-badge ${item.is_veg ? 'veg' : 'non-veg'}" title="${item.is_veg ? 'Vegetarian' : 'Non-Vegetarian'}"></div>
-					${item.available ? '' : '<div class="soldout-overlay">Sold Out</div>'}
+					<img src="${escapeHtmlText(item.image || '/assets/restaurant_management/images/dishes/placeholder.jpg')}" alt="" class="dish-img" loading="lazy">
+					<div class="dish-action-row" id="actionRow_${item.item_id}">${renderCardAction(item, inCartQty)}</div>
+					${hasOptions(item) && item.available ? '<span class="dish-options">Choose options</span>' : ''}
 				</div>
 				<div class="dish-content">
+					<i class="diet ${item.is_veg ? 'veg' : 'nonveg'}" role="img" aria-label="${item.is_veg ? 'Vegetarian' : 'Non-vegetarian'}"></i>
 					<div class="dish-header-row">
-						<span class="dish-name">${item.name}</span>
-						<span class="dish-price">₹${item.price}</span>
+						<span class="dish-name">${escapeHtmlText(item.name)}</span>
+						<span class="dish-price">${portions.length > 1 ? '<small>from</small> ' : ''}${rupees(price)}</span>
 					</div>
-					<div class="dish-desc">${item.description || ''}</div>
-					<div class="dish-action-row" id="actionRow_${item.item_id}">
-						${renderCardAction(item, inCartQty)}
-					</div>
+					<div class="dish-desc">${escapeHtmlText(item.description || '')}</div>
 				</div>
 			`;
 
@@ -2067,7 +2075,7 @@
 
 		function renderCardAction(item, qty) {
 			if (!item.available) {
-				return `<button type="button" class="btn-add-item" disabled>Unavailable</button>`;
+				return `<button type="button" class="btn-add-item" disabled>Sold out</button>`;
 			}
 			if (qty > 0) {
 				return `
@@ -2080,33 +2088,67 @@
 			}
 			return `
 				<button type="button" class="btn-add-item" onclick="changeItemQty('${item.item_id}', 1)">
-					<span>&plus; Add</span>
+					<span>Add</span>
 				</button>
 			`;
 		}
 
 		// Cart Operations
+		const rupees = value => "₹" + (Math.round((Number(value) || 0) * 100) / 100).toLocaleString("en-IN", Number.isInteger(Math.round((Number(value) || 0) * 100) / 100) ? {} : { minimumFractionDigits: 2 });
+		const hasOptions = item => (item.portions || []).length > 1 || (item.addons || []).length > 0;
+		const linesOf = itemId => Object.values(cart).filter(c => c.item.item_id === itemId);
+		const countInCart = itemId => linesOf(itemId).reduce((n, c) => n + c.qty, 0);
+		let lineNumber = 0;
+
 		function changeItemQty(itemId, delta) {
-			let item = RAW_MENU.find(i => i.item_id === itemId);
+			const item = RAW_MENU.find(i => i.item_id === itemId);
 			if (!item || !item.available) return;
-
-			if (!cart[itemId]) {
-				cart[itemId] = { item: item, qty: 0, notes: "" };
+			if (delta < 0) {
+				const lines = linesOf(itemId);
+				if (lines.length) changeLine(lines[lines.length - 1].id, delta);
+			} else if (hasOptions(item)) {
+				openOptions(item);
+			} else {
+				addLine(item, ((item.portions || [])[0] || {}).name || "", []);
 			}
+		}
 
-			cart[itemId].qty += delta;
-			if (cart[itemId].qty <= 0) {
-				delete cart[itemId];
+		function addLine(item, portion, addons) {
+			const key = JSON.stringify([item.item_id, portion, addons]);
+			if (!cart[key]) {
+				const size = (item.portions || []).find(p => p.name === portion);
+				const extra = (item.addons || []).filter(a => addons.includes(a.name)).reduce((n, a) => n + a.price, 0);
+				cart[key] = { id: `line${++lineNumber}`, item, portion, addons, qty: 0, price: (size ? size.price : item.price) + extra };
 			}
+			changeLine(cart[key].id, 1);
+		}
 
-			// Update card action button
-			let actionElem = document.getElementById(`actionRow_${itemId}`);
-			if (actionElem) {
-				let qty = cart[itemId] ? cart[itemId].qty : 0;
-				actionElem.innerHTML = renderCardAction(item, qty);
-			}
+		function changeLine(id, delta) {
+			const key = Object.keys(cart).find(k => cart[k].id === id);
+			if (!key) return;
+			const item = cart[key].item;
+			cart[key].qty += delta;
+			if (cart[key].qty <= 0) delete cart[key];
+			const action = document.getElementById(`actionRow_${item.item_id}`);
+			if (action) action.innerHTML = renderCardAction(item, countInCart(item.item_id));
+			if (document.getElementById("cartModalBackdrop").classList.contains("active")) renderCartModalContents();
+			else updateCartUI();
+		}
 
-			updateCartUI();
+		function openOptions(item) {
+			const sheet = document.createElement("div");
+			sheet.className = "opt-sheet";
+			const option = (type, o, checked, sign) => `<label><input type="${type}" name="opt-${type}" value="${escapeHtmlText(o.name)}" ${checked ? "checked" : ""}><span>${escapeHtmlText(o.name)}<b>${sign}${rupees(o.price)}</b></span></label>`;
+			sheet.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${escapeHtmlText(item.name)}"><h3>${escapeHtmlText(item.name)}</h3>
+				${(item.portions || []).length ? `<h4>Choose a size</h4>${item.portions.map((p, i) => option("radio", p, i === 0, "")).join("")}` : ""}
+				${(item.addons || []).length ? `<h4>Add something extra</h4>${item.addons.map(a => option("checkbox", a, false, "+ ")).join("")}` : ""}
+				<button type="button" class="go">Add to order</button><button type="button" class="no">Not now</button></div>`;
+			sheet.addEventListener("click", e => {
+				if (e.target.closest(".go")) addLine(item, (sheet.querySelector("input[type=radio]:checked") || {}).value || "", [...sheet.querySelectorAll("input[type=checkbox]:checked")].map(c => c.value));
+				if (e.target === sheet || e.target.closest("button")) sheet.remove();
+			});
+			document.body.appendChild(sheet);
+			sheet.querySelector("input, button").focus();
 		}
 
 		function updateCartUI() {
@@ -2115,7 +2157,7 @@
 
 			Object.values(cart).forEach(entry => {
 				totalCartCount += entry.qty;
-				currentSubtotal += (entry.qty * entry.item.price);
+				currentSubtotal += entry.qty * entry.price;
 			});
 
 			let activeOrdersSubtotal = 0;
@@ -2124,7 +2166,10 @@
 			}
 
 			let combinedSubtotal = currentSubtotal + activeOrdersSubtotal;
-			let gst = Math.round(combinedSubtotal * 0.05);
+			const discount = (activeOrderData && activeOrderData.discount) || {};
+			const off = discount.type === "percent" ? combinedSubtotal * discount.value / 100 : Math.min(discount.value || 0, combinedSubtotal);
+			combinedSubtotal = Math.round((combinedSubtotal - off) * 100) / 100;
+			let gst = Math.round(combinedSubtotal * 5) / 100;
 			let grandTotal = combinedSubtotal + gst;
 
 			// Update bottom bar
@@ -2136,16 +2181,16 @@
 			if (totalCartCount > 0 || (activeOrderData && activeOrderData.items && activeOrderData.items.length > 0)) {
 				bottomBar.style.display = "block";
 				cartCountBadge.textContent = totalCartCount;
-				cartCountText.textContent = totalCartCount > 0 ? `${totalCartCount} new dish${totalCartCount > 1 ? 'es' : ''} in cart` : "Active table bill";
-				cartTotalText.textContent = `₹${grandTotal.toLocaleString()}`;
+				cartCountText.textContent = totalCartCount > 0 ? `${totalCartCount} new dish${totalCartCount > 1 ? 'es' : ''}, bill with GST` : "Your bill with GST";
+				cartTotalText.textContent = rupees(grandTotal);
 			} else {
 				bottomBar.style.display = "none";
 			}
 
 			// Update bill summary in modal
-			document.getElementById("billSubtotal").textContent = `₹${combinedSubtotal.toLocaleString()}`;
-			document.getElementById("billGst").textContent = `₹${gst.toLocaleString()}`;
-			document.getElementById("billGrandTotal").textContent = `₹${grandTotal.toLocaleString()}`;
+			document.getElementById("billSubtotal").textContent = rupees(combinedSubtotal);
+			document.getElementById("billGst").textContent = rupees(gst);
+			document.getElementById("billGrandTotal").textContent = rupees(grandTotal);
 
 			// Update submit button
 			const btnSubmit = document.getElementById("btnSubmitOrder");
@@ -2178,7 +2223,7 @@
 			if (cartEntries.length === 0) {
 				list.innerHTML = `
 					<div style="text-align: center; color: #94a3b8; padding: 1.5rem 1rem; font-size: 0.85rem;">
-						No new items selected yet. Tap &plus; Add on any dish to add to this round!
+						Nothing new yet. Tap Add on any dish.
 					</div>
 				`;
 				notesSection.style.display = "none";
@@ -2186,20 +2231,20 @@
 			} else {
 				let sub = 0;
 				cartEntries.forEach(entry => {
-					let lineTotal = entry.qty * entry.item.price;
+					let lineTotal = entry.qty * entry.price;
 					sub += lineTotal;
 
 					const row = document.createElement("div");
 					row.className = "cart-item-row";
 					row.innerHTML = `
 						<div class="cart-item-info">
-							<div class="cart-item-title">${entry.item.name}</div>
-							<div class="cart-item-sub">₹${entry.item.price} each</div>
+							<div class="cart-item-title">${escapeHtmlText(entry.item.name)}</div>
+							<div class="cart-item-sub">${escapeHtmlText([entry.portion, ...entry.addons, `${rupees(entry.price)} each`].filter(Boolean).join(", "))}</div>
 						</div>
 						<div class="cart-item-stepper">
-							<button type="button" class="cart-stepper-btn" onclick="changeItemQty('${entry.item.item_id}', -1)">&minus;</button>
+							<button type="button" class="cart-stepper-btn" aria-label="One less" onclick="changeLine('${escapeHtmlText(entry.id)}', -1)">&minus;</button>
 							<span style="font-size: 0.85rem; font-weight: 700; min-width: 18px; text-align: center;">${entry.qty}</span>
-							<button type="button" class="cart-stepper-btn" onclick="changeItemQty('${entry.item.item_id}', 1)">&plus;</button>
+							<button type="button" class="cart-stepper-btn" aria-label="One more" onclick="changeLine('${escapeHtmlText(entry.id)}', 1)">&plus;</button>
 						</div>
 						<div class="cart-item-price">₹${lineTotal.toLocaleString()}</div>
 					`;
@@ -2275,7 +2320,8 @@
 			let itemsPayload = Object.values(cart).map(c => ({
 				item_id: c.item.item_id,
 				qty: c.qty,
-				notes: c.notes || ""
+				portion: c.portion,
+				addons: c.addons
 			}));
 
 			if (itemsPayload.length === 0) {
@@ -2332,7 +2378,7 @@
 					// Fetch fresh table order details
 					refreshTableState();
 
-					showCartSuccess(`🎉 ${data.message.message} (Ticket: ${data.message.batch_id})`);
+					showCartSuccess(data.message.message);
 					setTimeout(() => {
 						renderCartModalContents();
 					}, 300);

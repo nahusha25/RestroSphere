@@ -8,6 +8,8 @@ import secrets
 import frappe
 from frappe import _
 
+from restaurant_management.restaurant_management.services.store_utils import clean_text, store_locked
+
 
 class ReservationService:
 	OPENING_TIME = "12:00 PM"
@@ -100,7 +102,7 @@ class ReservationService:
 		from restaurant_management.restaurant_management.services.restaurant_store import RestaurantStore
 
 		# 1. Customer Name
-		clean_name = (customer_name or "").strip()
+		clean_name = clean_text(customer_name)
 		if not clean_name:
 			frappe.throw(_("Please enter your name."))
 		if len(clean_name) < 2:
@@ -158,6 +160,16 @@ class ReservationService:
 			"start_dt": start_dt,
 			"end_dt": end_dt
 		}
+
+	@classmethod
+	def is_still_seated(cls, table, start_dt):
+		"""True when the guests now at the table are expected to be there at start_dt."""
+		if table.get("status") != "Occupied":
+			return False
+		now_dt = frappe.utils.now_datetime()
+		seated_at = frappe.utils.get_datetime(table["seated_at"]) if table.get("seated_at") else now_dt
+		leaves_at = max(seated_at + datetime.timedelta(minutes=cls.DURATION_MINUTES), now_dt)
+		return start_dt < leaves_at
 
 	@classmethod
 	def get_availability(cls, booking_date, party_size):
@@ -237,7 +249,9 @@ class ReservationService:
 					booked_tables.add(res["table_no"])
 
 			# Count available suitable tables
-			free_suitable = [t for t in suitable_tables if t["table_no"] not in booked_tables]
+			free_suitable = [
+				t for t in suitable_tables if t["table_no"] not in booked_tables and not cls.is_still_seated(t, start_dt)
+			]
 
 			slots_status.append({
 				"time": slot,
@@ -254,6 +268,7 @@ class ReservationService:
 		}
 
 	@classmethod
+	@store_locked
 	def create_reservation(
 		cls,
 		booking_date,
@@ -404,6 +419,7 @@ class ReservationService:
 			candidate_tables = [
 				t for t in tables
 				if t["table_no"] not in booked_table_set
+				and not cls.is_still_seated(t, start_dt)
 				and t.get("capacity", 0) >= party_size
 			]
 
@@ -442,9 +458,9 @@ class ReservationService:
 			# Customer profile lookup or creation
 			cust = RestaurantStore.get_or_create_customer(name=clean_name, mobile=clean_mobile, update_visit=False)
 
-			# Release any old Cancelled rows with this key so guest can rebook the slot cleanly
+			# Release any old Cancelled or Completed rows with this key so guest can rebook the slot cleanly
 			frappe.db.sql(
-				"UPDATE `tabRestaurant Reservation` SET idempotency_key = NULL WHERE idempotency_key = %s AND status = 'Cancelled'",
+				"UPDATE `tabRestaurant Reservation` SET idempotency_key = NULL WHERE idempotency_key = %s AND status IN ('Cancelled', 'Completed')",
 				(idempotency_key,),
 			)
 
@@ -467,7 +483,7 @@ class ReservationService:
 				"table_no": assigned_table_no,
 				"table_area": assigned_table_area,
 				"status": "Confirmed",
-				"notes": (notes or "").strip(),
+				"notes": clean_text(notes),
 				"cancel_token": cancel_token,
 				"idempotency_key": idempotency_key,
 				"source": source
@@ -493,7 +509,7 @@ class ReservationService:
 				"customer_mobile": clean_mobile,
 				"table_no": assigned_table_no,
 				"table_area": assigned_table_area,
-				"notes": (notes or "").strip(),
+				"notes": clean_text(notes),
 				"cancel_token": cancel_token,
 				"manage_url": f"/customer-booking?ref={booking_ref}&token={cancel_token}",
 				"is_retry": False
@@ -522,6 +538,7 @@ class ReservationService:
 		return ref
 
 	@classmethod
+	@store_locked
 	def sync_today_reservation_to_floor(cls, table_no, customer, customer_mobile, customer_id, guests, reservation_time, reservation_id, notes):
 		"""
 		Synchronizes today's reservation onto the live floor table in demo_restaurant_store.json.
@@ -546,6 +563,7 @@ class ReservationService:
 		RestaurantStore.save_data(data)
 
 	@classmethod
+	@store_locked
 	def cancel_reservation(cls, booking_ref):
 		"""
 		Cancels an explicit reservation by booking reference.
@@ -558,6 +576,8 @@ class ReservationService:
 			frappe.throw(_("Reservation '{0}' not found.").format(clean_ref))
 
 		doc = frappe.get_doc("Restaurant Reservation", res_name)
+		if doc.status != "Confirmed":
+			frappe.throw(_("Reservation {0} is already {1} and cannot be cancelled.").format(clean_ref, _(doc.status)))
 		doc.status = "Cancelled"
 		doc.idempotency_key = None
 		doc.save(ignore_permissions=True)
@@ -630,6 +650,7 @@ class ReservationService:
 		}
 
 	@classmethod
+	@store_locked
 	def cancel_customer_booking(cls, booking_ref, cancel_token, reason=""):
 		"""
 		Cancels an eligible Confirmed booking on behalf of the customer.
@@ -727,15 +748,15 @@ class ReservationService:
 	@classmethod
 	def check_rate_limit(cls, customer_mobile):
 		"""
-		Rate limiting: max 10 submissions per minute per IP or mobile.
+		Rate limiting: max 10 submissions per minute per device and per mobile number.
 		"""
-		req = getattr(frappe.local, "request", None)
 		ip = getattr(frappe.local, "request_ip", None) or "127.0.0.1"
-		cache_key = f"rate_limit_book_{ip}_{customer_mobile}"
-		attempts = frappe.cache.get_value(cache_key) or 0
-		if attempts >= 10:
-			frappe.throw(
-				_("Too many booking requests from this device. Please wait a minute before trying again."),
-				frappe.TooManyRequestsError
-			)
-		frappe.cache.set_value(cache_key, attempts + 1, expires_in_sec=60)
+		for who in (ip, str(customer_mobile or "")[-10:]):
+			cache_key = f"rate_limit_book_{who}"
+			attempts = frappe.cache.get_value(cache_key, expires=True) or 0
+			if attempts >= 10:
+				frappe.throw(
+					_("Too many booking requests from this device. Please wait a minute before trying again."),
+					frappe.TooManyRequestsError
+				)
+			frappe.cache.set_value(cache_key, attempts + 1, expires_in_sec=60)

@@ -3,9 +3,11 @@
 
 import frappe
 from restaurant_management.restaurant_management.services.restaurant_store import RestaurantStore
+from restaurant_management.restaurant_management.services.store_utils import staff_only
 
 
 @frappe.whitelist()
+@staff_only
 def get_customers_data(search=None):
 	"""
 	Returns centralized customer registry records along with high-level summary KPIs.
@@ -36,6 +38,7 @@ def get_customers_data(search=None):
 
 
 @frappe.whitelist()
+@staff_only
 def register_customer(name, mobile):
 	"""
 	Registers a new customer into the centralized registry.
@@ -44,6 +47,7 @@ def register_customer(name, mobile):
 
 
 @frappe.whitelist()
+@staff_only
 def get_customer_history(customer_id_or_mobile):
 	"""
 	Fetches complete order history and favorite dishes for a customer.

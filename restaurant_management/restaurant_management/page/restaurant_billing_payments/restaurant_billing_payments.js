@@ -4,7 +4,7 @@
 frappe.pages['restaurant-billing-payments'].on_page_load = function (wrapper) {
 	let page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __('Billing & Payments'),
+		title: __('Billing'),
 		single_column: true
 	});
 
@@ -23,6 +23,8 @@ frappe.pages['restaurant-billing-payments'].on_page_load = function (wrapper) {
 			wrapper.billing_mgmt.fetch_data();
 		}
 	}, 'refresh-cw');
+
+	page.add_button(__('Close the day'), () => wrapper.billing_mgmt.open_day_close(), 'lock');
 
 	wrapper.billing_mgmt = new BillingPayments(wrapper, page);
 };
@@ -57,22 +59,6 @@ class BillingPayments {
 	init() {
 		this.$container.html(`
 			<div class="billing-payments-wrapper">
-				<div class="billing-header">
-					<div class="brand-title-wrap">
-						<span class="brand-badge"><i class="fa fa-cutlery"></i> RESTROSPHERE</span>
-						<h2 class="billing-title"><i class="fa fa-credit-card text-primary"></i> ${__('Billing & Payments')}</h2>
-						<p class="billing-subtitle">${__('Manage guest bills, process payments, and record revenues from the centralized restaurant store.')}</p>
-					</div>
-					<div class="billing-header-actions">
-						<button class="btn btn-default btn-sm btn-refresh-billing">
-							<i class="fa fa-refresh"></i> ${__('Refresh')}
-						</button>
-						<button class="btn btn-primary btn-sm btn-quick-generate-bill">
-							<i class="fa fa-plus"></i> ${__('Generate Bill')}
-						</button>
-					</div>
-				</div>
-
 				<div class="billing-live-requests-banner"></div>
 
 				<div class="billing-kpi-grid"></div>
@@ -197,39 +183,39 @@ class BillingPayments {
 		}
 
 		let html = `
-			<div class="billing-alerts-card" style="background: #eff6ff; border: 1.5px solid #3b82f6; border-left: 5px solid #2563eb; border-radius: 8px; padding: 12px 16px; margin-bottom: 1.25rem; box-shadow: 0 2px 6px rgba(59, 130, 246, 0.15);">
+			<div class="billing-alerts-card" style="background: var(--rs-info-soft); border: 1.5px solid var(--rs-info); border-left: 5px solid var(--rs-info); border-radius: 8px; padding: 12px 16px; margin-bottom: 1.25rem; box-shadow: 0 2px 6px rgba(59, 130, 246, 0.15);">
 				<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-					<div style="font-weight: 800; color: #1e40af; font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
-						<span class="rm-pulse-dot" style="background: #2563eb; width: 8px; height: 8px; border-radius: 50%; display: inline-block;"></span>
+					<div style="font-weight: 800; color: var(--rs-info-ink); font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
+						<span class="rm-pulse-dot" style="background: var(--rs-info); width: 8px; height: 8px; border-radius: 50%; display: inline-block;"></span>
 						<i class="fa fa-file-text-o"></i> <span>${__('Guest Bill Requests')} (${requests.length})</span>
 					</div>
-					<span style="font-size: 0.78rem; color: #1d4ed8; font-weight: 600;">${__('Guests waiting for consolidated bill')}</span>
+					<span style="font-size: 0.78rem; color: var(--rs-info-ink); font-weight: 600;">${__('Guests waiting for consolidated bill')}</span>
 				</div>
 				<div class="billing-requests-list" style="display: flex; flex-direction: column; gap: 8px;">
 		`;
 
 		requests.forEach(req => {
 			html += `
-				<div class="billing-request-item" data-table="${req.table_no}" data-order-id="${req.order_id || ''}" style="background: #ffffff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+				<div class="billing-request-item" data-table="${req.table_no}" data-order-id="${req.order_id || ''}" style="background: var(--rs-surface); border: 1px solid var(--rs-info-line); border-radius: 6px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
 					<div style="display: flex; align-items: center; gap: 12px;">
-						<div style="background: #dbeafe; color: #1e40af; width: 34px; height: 34px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.85rem;">
+						<div style="background: var(--rs-info-soft); color: var(--rs-info-ink); width: 34px; height: 34px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.85rem;">
 							${req.table_no}
 						</div>
 						<div>
-							<div style="font-weight: 800; color: #0f172a; font-size: 0.92rem;">
+							<div style="font-weight: 800; color: var(--rs-ink); font-size: 0.92rem;">
 								Table ${req.table_no} &bull; ${req.customer || 'Guest'}
 							</div>
-							<div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">
+							<div style="font-size: 0.78rem; color: var(--rs-muted); margin-top: 2px;">
 								<i class="fa fa-clock-o text-primary"></i> ${__('Requested at')} <strong>${req.time_str || req.requested_at}</strong>
 								${req.order_id ? ` &bull; Order ID: <strong>${req.order_id}</strong>` : ''}
 							</div>
 						</div>
 					</div>
 					<div style="display: flex; gap: 6px;">
-						<button type="button" class="btn btn-xs btn-primary btn-open-requested-bill" data-order-id="${req.order_id || ''}" data-table="${req.table_no}" style="background: #2563eb; border-color: #2563eb; font-weight: 700; padding: 5px 12px;">
+						<button type="button" class="btn btn-xs btn-primary btn-open-requested-bill" data-order-id="${req.order_id || ''}" data-table="${req.table_no}" style="background: var(--rs-info); border-color: var(--rs-info); font-weight: 700; padding: 5px 12px;">
 							<i class="fa fa-eye"></i> ${__('View Bill')}
 						</button>
-						<button type="button" class="btn btn-xs btn-default btn-mark-bill-done" data-table="${req.table_no}" style="color: #475569; border-color: #cbd5e1; font-weight: 600; padding: 5px 10px;">
+						<button type="button" class="btn btn-xs btn-default btn-mark-bill-done" data-table="${req.table_no}" style="color: var(--rs-ink-2); border-color: var(--rs-line-2); font-weight: 600; padding: 5px 10px;">
 							<i class="fa fa-check"></i> ${__('Done')}
 						</button>
 					</div>
@@ -321,7 +307,7 @@ class BillingPayments {
 					</div>
 					<div>
 						<button class="btn btn-primary btn-xs btn-generate-bill-direct" data-order-id="${order_id}">
-							<i class="fa fa-file-text-o"></i> ${__('Generate Bill')}
+							${__('Take payment')}
 						</button>
 					</div>
 				</div>
@@ -332,11 +318,11 @@ class BillingPayments {
 			<div class="served-orders-banner">
 				<div class="served-orders-header">
 					<div class="served-orders-title">
-						<i class="fa fa-bell-o text-primary"></i> ${__('Orders Ready to Bill (Served)')}
+						<i class="fa fa-bell-o text-primary"></i> ${__('Ready to pay')}
 						<span class="served-orders-count-badge">${served.length}</span>
 					</div>
-					<div style="font-size: 0.8rem; color: #64748b;">
-						${__('Kitchen preparation finished & food served to guests')}
+					<div style="font-size: 0.8rem; color: var(--rs-muted);">
+						${__('Every round has been served')}
 					</div>
 				</div>
 				<div class="served-orders-grid">
@@ -349,8 +335,7 @@ class BillingPayments {
 
 		let self = this;
 		$container.find('.btn-generate-bill-direct').on('click', function () {
-			let order_id = $(this).data('order-id');
-			self.execute_generate_bill(order_id);
+			frappe.restaurant.open_payment($(this).data('order-id'), () => self.fetch_data());
 		});
 	}
 
@@ -390,6 +375,7 @@ class BillingPayments {
 		`;
 
 		let $bar = this.$container.find('.billing-filter-bar');
+		if ($bar[0].contains(document.activeElement) && document.activeElement.matches('input, select')) return; // keep the cursor while typing
 		$bar.html(html);
 
 		// Events
@@ -436,19 +422,19 @@ class BillingPayments {
 			let area = frappe.utils.escape_html(bill.area || 'Main Dining Hall');
 			let cust_name = frappe.utils.escape_html(bill.customer_name || 'Guest');
 			let cust_mobile = bill.customer_mobile ? `+91 ${frappe.utils.escape_html(bill.customer_mobile)}` : '<span class="text-muted">-</span>';
-			let cust_id = bill.customer_id ? `<span class="badge" style="font-size: 0.7rem; background: #f1f5f9; color: #475569;">${frappe.utils.escape_html(bill.customer_id)}</span>` : '';
+			let cust_id = bill.customer_id ? `<span class="badge" style="font-size: 0.7rem; background: var(--rs-sunken-2); color: var(--rs-ink-2);">${frappe.utils.escape_html(bill.customer_id)}</span>` : '';
 			let date_time = `${frappe.utils.escape_html(bill.bill_date || '')} ${frappe.utils.escape_html(bill.bill_time || '')}`;
 			let total_fmt = frappe.utils.escape_html(bill.formatted_total || `₹${bill.total}`);
 			let is_paid = bill.payment_status === 'Paid';
 
 			let status_badge = is_paid
-				? `<span class="badge-bill-paid"><i class="fa fa-check"></i> ${__('Paid')}</span>`
+				? `<span class="badge-bill-paid"><i class="fa fa-check"></i> ${__('Paid')}</span>${(bill.refunds || []).length ? `<div class="bill-refunded">${__('{0} refunded', [frappe.restaurant.money(bill.refunds.reduce((n, x) => n + x.amount, 0))])}</div>` : ''}`
 				: `<span class="badge-bill-unpaid"><i class="fa fa-clock-o"></i> ${__('Pending Payment')}</span>`;
 
 			let payment_info = '-';
 			if (is_paid) {
-				let mode = frappe.utils.escape_html(bill.payment_method || 'Cash');
-				let ref = bill.payment_reference ? `<div style="font-size: 0.72rem; color: #64748b; font-family: monospace;">Ref: ${frappe.utils.escape_html(bill.payment_reference)}</div>` : '';
+				let mode = bill.payment_method === 'Room' ? __('Hotel bill') : frappe.utils.escape_html(bill.payment_method || 'Cash');
+				let ref = bill.payment_reference ? `<div style="font-size: 0.72rem; color: var(--rs-muted); font-family: monospace;">Ref: ${frappe.utils.escape_html(bill.payment_reference)}</div>` : '';
 				payment_info = `
 					<div>
 						<span class="badge-payment-mode"><i class="fa fa-credit-card"></i> ${mode}</span>
@@ -467,6 +453,7 @@ class BillingPayments {
 							<i class="fa fa-check"></i> ${__('Pay')}
 						</button>
 					` : ''}
+					${is_paid && bill.payment_method !== 'Room' ? `<button class="bill-action-btn btn-refund" data-bill-no="${bill_no}">${__('Refund')}</button>` : ''}
 					<button class="bill-action-btn btn-print-receipt" data-bill-no="${bill_no}" title="${__('Print Tax Invoice')}">
 						<i class="fa fa-print"></i>
 					</button>
@@ -479,23 +466,23 @@ class BillingPayments {
 			return `
 				<tr data-bill-no="${bill_no}">
 					<td>
-						<strong style="color: #0f172a; font-family: monospace; font-size: 0.9rem;">${bill_no}</strong>
-						<div style="font-size: 0.74rem; color: #64748b;">${order_id}</div>
+						<strong style="color: var(--rs-ink); font-family: monospace; font-size: 0.9rem;">${bill_no}</strong>
+						<div style="font-size: 0.74rem; color: var(--rs-muted);">${order_id}</div>
 					</td>
 					<td>
-						<strong style="color: #0f172a;"><i class="fa fa-table text-muted"></i> ${table_no}</strong>
-						<div style="font-size: 0.74rem; color: #64748b;">${area}</div>
+						<strong style="color: var(--rs-ink);"><i class="fa fa-table text-muted"></i> ${table_no}</strong>
+						<div style="font-size: 0.74rem; color: var(--rs-muted);">${area}</div>
 					</td>
 					<td>
 						<div><strong>${cust_name}</strong> ${cust_id}</div>
-						<div style="font-size: 0.75rem; color: #64748b;">${cust_mobile}</div>
+						<div style="font-size: 0.75rem; color: var(--rs-muted);">${cust_mobile}</div>
 					</td>
 					<td>
-						<div style="font-size: 0.8rem; color: #334155;">${date_time}</div>
+						<div style="font-size: 0.8rem; color: var(--rs-ink-2);">${date_time}</div>
 					</td>
 					<td>
-						<strong style="font-size: 0.95rem; color: #0f172a;">${total_fmt}</strong>
-						<div style="font-size: 0.72rem; color: #64748b;">(incl. 5% GST)</div>
+						<strong style="font-size: 0.95rem; color: var(--rs-ink);">${total_fmt}</strong>
+						<div style="font-size: 0.72rem; color: var(--rs-muted);">(incl. 5% GST)</div>
 					</td>
 					<td>${status_badge}</td>
 					<td>${payment_info}</td>
@@ -538,6 +525,10 @@ class BillingPayments {
 			if (bill) {
 				self.open_payment_dialog(bill);
 			}
+		});
+
+		$tableContainer.find('.btn-refund').on('click', function () {
+			self.open_refund_dialog(bills.find(b => b.bill_no === this.dataset.billNo));
 		});
 
 		$tableContainer.find('.btn-print-receipt').on('click', function () {
@@ -617,14 +608,14 @@ class BillingPayments {
 			let order = served.find(o => o.order_id === oid);
 			if (!order) return;
 			let items_list = (order.items || []).map(it => `
-				<div style="display: flex; justify-content: space-between; font-size: 0.82rem; padding: 4px 0; border-bottom: 1px dashed #e2e8f0;">
+				<div style="display: flex; justify-content: space-between; font-size: 0.82rem; padding: 4px 0; border-bottom: 1px dashed var(--rs-line);">
 					<span>${frappe.utils.escape_html(it.name)} &times; ${it.qty}</span>
-					<strong style="color: #0f172a;">${it.formatted_amount || '₹' + it.amount}</strong>
+					<strong style="color: var(--rs-ink);">${it.formatted_amount || '₹' + it.amount}</strong>
 				</div>
 			`).join('');
 
 			let html = `
-				<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-top: 10px;">
+				<div style="background: var(--rs-sunken); border: 1px solid var(--rs-line); border-radius: 8px; padding: 12px; margin-top: 10px;">
 					<div style="display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 8px;">
 						<span>Table ${frappe.utils.escape_html(order.table_no)} &bull; ${frappe.utils.escape_html(order.customer)}</span>
 						<span class="text-primary">${order.formatted_amount}</span>
@@ -632,7 +623,7 @@ class BillingPayments {
 					<div style="max-height: 180px; overflow-y: auto;">
 						${items_list}
 					</div>
-					<div style="margin-top: 8px; font-size: 0.78rem; color: #64748b;">
+					<div style="margin-top: 8px; font-size: 0.78rem; color: var(--rs-muted);">
 						Tax: ₹${order.tax} (5% GST) &bull; Subtotal: ₹${order.subtotal}
 					</div>
 				</div>
@@ -649,130 +640,75 @@ class BillingPayments {
 	}
 
 	open_payment_dialog(bill) {
-		let self = this;
-		let bill_no = bill.bill_no;
-		let amount = bill.formatted_total || `₹${bill.total}`;
-		let customer = bill.customer_name || 'Guest';
-		let table_no = bill.table_no || '';
+		frappe.restaurant.open_payment(bill.order_id, () => this.fetch_data());
+	}
 
-		let selected_method = 'Cash';
-
-		let d = new frappe.ui.Dialog({
-			title: __('Process Bill Payment'),
+	open_refund_dialog(bill) {
+		const R = frappe.restaurant;
+		const left = Math.round((bill.total - (bill.refunds || []).reduce((n, x) => n + x.amount, 0)) * 100) / 100;
+		if (left <= 0) return frappe.msgprint(__('This bill has already been refunded in full.'));
+		const dialog = new frappe.ui.Dialog({
+			title: __('Refund {0}', [bill.bill_no]),
 			fields: [
-				{
-					fieldname: 'summary_html',
-					fieldtype: 'HTML'
-				},
-				{
-					fieldname: 'payment_method_html',
-					fieldtype: 'HTML'
-				},
-				{
-					fieldname: 'payment_reference',
-					label: __('Payment Reference / Transaction ID'),
-					fieldtype: 'Data',
-					description: __('Optional for Cash. Required for UPI and Card.')
-				}
+				{ fieldname: 'amount', fieldtype: 'Float', label: __('Amount to give back'), default: left, reqd: 1, description: __('Up to {0}', [R.money(left)]) },
+				{ fieldname: 'method', fieldtype: 'Select', label: __('Give it back by'), options: ['Cash', 'UPI', 'Card'], default: ['UPI', 'Card'].includes(bill.payment_method) ? bill.payment_method : 'Cash', description: __('This records the refund. Send UPI and card refunds from your payment app or card machine.') },
+				{ fieldname: 'reason', fieldtype: 'Data', label: __('Reason'), reqd: 1 },
+				{ fieldname: 'pin', fieldtype: 'Password', no_new_password: 1, label: __('Manager PIN'), hidden: frappe.boot.restaurant && frappe.boot.restaurant.can_approve },
 			],
-			primary_action_label: __('Confirm & Record Payment'),
-			primary_action: function (values) {
-				let ref = (values.payment_reference || '').trim();
-
-				if ((selected_method === 'UPI' || selected_method === 'Card') && !ref) {
-					frappe.msgprint({
-						title: __('Reference Required'),
-						message: __('Please enter a valid Transaction ID / Reference for <b>{0}</b> payment.', [selected_method]),
-						indicator: 'orange'
-					});
-					return;
-				}
-
-				frappe.call({
-					method: 'restaurant_management.restaurant_management.page.restaurant_billing_payments.restaurant_billing_payments.process_bill_payment',
-					args: {
-						bill_no: bill_no,
-						payment_method: selected_method,
-						payment_reference: ref
-					},
-					freeze: true,
-					freeze_message: __('Recording {0} payment...', [selected_method]),
-					callback: function (r) {
-						if (r.message && r.message.success) {
-							d.hide();
-							frappe.show_alert({
-								message: __('Payment recorded successfully! Table {0} has been released.', [r.message.released_table || table_no]),
-								indicator: 'green'
-							});
-							self.fetch_data();
-							self.open_receipt_dialog(bill_no);
-						}
-					}
-				});
-			}
+			primary_action_label: __('Record refund'),
+			primary_action: async v => {
+				await R.api('refund_bill', { bill_no: bill.bill_no, amount: v.amount, method: v.method, reason: v.reason, pin: v.pin || '' });
+				dialog.hide();
+				R.toast(__('{0} refunded', [R.money(v.amount)]));
+				this.fetch_data();
+			},
 		});
+		dialog.show();
+	}
 
-		let summary_html = `
-			<div class="payment-modal-summary">
-				<div class="payment-summary-row">
-					<span class="text-muted">${__('Bill Number')}:</span>
-					<strong style="font-family: monospace;">${frappe.utils.escape_html(bill_no)}</strong>
-				</div>
-				<div class="payment-summary-row">
-					<span class="text-muted">${__('Guest & Table')}:</span>
-					<strong>${frappe.utils.escape_html(customer)} &bull; Table ${frappe.utils.escape_html(table_no)}</strong>
-				</div>
-				<div class="payment-summary-row total-row">
-					<span>${__('Amount Payable')}:</span>
-					<span class="text-primary">${frappe.utils.escape_html(amount)}</span>
-				</div>
-			</div>
-		`;
-		d.fields_dict.summary_html.$wrapper.html(summary_html);
-
-		let method_html = `
-			<label class="control-label" style="font-weight: 600; font-size: 0.82rem; margin-bottom: 0.4rem; display: block;">${__('Select Payment Method')}</label>
-			<div class="payment-method-selector">
-				<div class="payment-method-card selected" data-method="Cash">
-					<div class="method-icon"><i class="fa fa-money text-success"></i></div>
-					<div class="method-name">${__('Cash')}</div>
-				</div>
-				<div class="payment-method-card" data-method="UPI">
-					<div class="method-icon"><i class="fa fa-mobile text-primary" style="font-size: 1.5rem;"></i></div>
-					<div class="method-name">${__('UPI / QR')}</div>
-				</div>
-				<div class="payment-method-card" data-method="Card">
-					<div class="method-icon"><i class="fa fa-credit-card text-warning"></i></div>
-					<div class="method-name">${__('Card')}</div>
-				</div>
-			</div>
-		`;
-		d.fields_dict.payment_method_html.$wrapper.html(method_html);
-
-		let $wrapper = d.fields_dict.payment_method_html.$wrapper;
-		$wrapper.find('.payment-method-card').on('click', function () {
-			$wrapper.find('.payment-method-card').removeClass('selected');
-			$(this).addClass('selected');
-			selected_method = $(this).data('method');
-
-			let $refField = d.fields_dict.payment_reference;
-			if (selected_method === 'UPI') {
-				$refField.df.label = __('UPI Transaction Reference / UTR');
-				$refField.df.reqd = 1;
-				$refField.set_description(__('Enter the 12-digit UTR or UPI confirmation reference.'));
-			} else if (selected_method === 'Card') {
-				$refField.df.label = __('Card Auth Code / Terminal Ref');
-				$refField.df.reqd = 1;
-				$refField.set_description(__('Enter POS terminal authorization reference.'));
-			} else {
-				$refField.df.label = __('Payment Reference / Note');
-				$refField.df.reqd = 0;
-				$refField.set_description(__('Optional for Cash payments.'));
-			}
-			$refField.refresh();
+	async open_day_close() {
+		const R = frappe.restaurant;
+		const { money, esc } = R;
+		const s = await R.api('get_day_summary');
+		const methods = Object.keys(s.taken);
+		const dialog = new frappe.ui.Dialog({
+			title: __('Close the day'),
+			size: 'large',
+			fields: [
+				{ fieldname: 'summary', fieldtype: 'HTML' },
+				{ fieldtype: 'Section Break' },
+				{ fieldname: 'opening_cash', fieldtype: 'Float', label: __('Cash in the drawer at the start'), default: s.suggested_opening },
+				{ fieldname: 'counted_cash', fieldtype: 'Float', label: __('Cash counted now'), reqd: 1 },
+				{ fieldtype: 'Column Break' },
+				{ fieldname: 'left_in_drawer', fieldtype: 'Float', label: __('Cash left for tomorrow') },
+				{ fieldname: 'note', fieldtype: 'Data', label: __('Note') },
+				{ fieldtype: 'Section Break' },
+				{ fieldname: 'result', fieldtype: 'HTML' },
+			],
+			primary_action_label: __('Close the day'),
+			primary_action: async v => {
+				const c = await R.api('close_day', { opening_cash: v.opening_cash || 0, counted_cash: v.counted_cash || 0, left_in_drawer: v.left_in_drawer || 0, note: v.note || '' });
+				dialog.hide();
+				R.toast(__('Day closed'));
+				R.print(`<div class="c"><h1>${__('Day closing')}</h1>${esc(c.at)}<br>${esc(c.by)}</div><hr>${methods.map(m => `<div class="row"><span>${m}</span><span>${money(c.taken[m] - c.refunded[m])}</span></div>`).join('')}<hr><div class="row"><b>${__('Total')}</b><b>${money(c.total)}</b></div><hr><div class="row"><span>${__('Cash expected')}</span><span>${money(c.expected_cash)}</span></div><div class="row"><span>${__('Cash counted')}</span><span>${money(c.counted_cash)}</span></div><div class="row"><b>${__('Difference')}</b><b>${money(c.difference)}</b></div>${c.note ? `<p>${esc(c.note)}</p>` : ''}`);
+				this.fetch_data();
+			},
 		});
-
-		d.show();
+		dialog.get_field('summary').$wrapper.html(`
+			<div class="day-total"><span>${__('Taken since {0}', [frappe.datetime.str_to_user(s.since)])}</span><b>${money(s.total)}</b><small>${__('{0} bills', [s.bills])}${s.discounts ? ` &middot; ${__('{0} in discounts', [money(s.discounts)])}` : ''}</small></div>
+			<div class="day-methods">${methods.map(m => `<div><span>${__(m)}</span><b>${money(s.taken[m] - s.refunded[m])}</b>${s.refunded[m] ? `<small>${__('after {0} refunded', [money(s.refunded[m])])}</small>` : ''}</div>`).join('')}</div>
+			${s.charged_to_rooms ? `<p>${__('{0} went on hotel bills and is not part of this total.', [money(s.charged_to_rooms)])}</p>` : ''}
+			${s.unpaid_orders.length ? `<p class="day-warning">${__('{0} orders are not paid yet:', [s.unpaid_orders.length])} ${s.unpaid_orders.slice(0, 8).map(o => `${esc(o.table_no)} (${esc(o.formatted_amount)})`).join(', ')}</p>` : ''}`);
+		const history = s.history.length ? `<details class="day-history"><summary>${__('Earlier closings')}</summary><table>${s.history.map(h => `<tr><td>${frappe.datetime.str_to_user(h.at)}</td><td>${money(h.total)}</td><td>${h.difference ? __('Cash {0} by {1}', [h.difference < 0 ? __('short') : __('over'), money(Math.abs(h.difference))]) : __('Cash matched')}</td><td>${esc(h.note || '')}</td></tr>`).join('')}</table></details>` : '';
+		const compare = () => {
+			const expected = Math.round(((Number(dialog.get_value('opening_cash')) || 0) + s.cash_movement) * 100) / 100;
+			const counted = dialog.get_field('counted_cash').$input.val();
+			const gap = Math.round(((Number(String(counted).replace(/,/g, '')) || 0) - expected) * 100) / 100;
+			dialog.get_field('result').$wrapper.html(`<div class="day-result ${counted === '' ? '' : gap ? 'off' : 'ok'}"><span>${__('The drawer should hold {0}', [money(expected)])}</span><b>${counted === '' ? '' : gap ? __('{0} {1}', [money(Math.abs(gap)), gap < 0 ? __('short') : __('over')]) : __('Matches')}</b></div>${gap && counted !== '' ? `<p class="rs-muted">${__('Add a note to explain the difference.')}</p>` : ''}${history}`);
+		};
+		['opening_cash', 'counted_cash'].forEach(f => dialog.get_field(f).$input.on('input change', compare));
+		dialog.show();
+		compare();
 	}
 
 	open_receipt_dialog(bill_no) {
@@ -817,7 +753,7 @@ class BillingPayments {
 				}
 
 				self.receipt_dialog.fields_dict.receipt_html_area.$wrapper.html(`
-					<div style="background: #f1f5f9; padding: 1.25rem; border-radius: 8px; max-height: 520px; overflow-y: auto;">
+					<div style="background: var(--rs-sunken-2); padding: 1.25rem; border-radius: 8px; max-height: 520px; overflow-y: auto;">
 						${receipt.receipt_html}
 					</div>
 				`);
@@ -828,55 +764,8 @@ class BillingPayments {
 	}
 
 	print_receipt(bill_no, receipt_html) {
-		if (receipt_html) {
-			this._trigger_print(receipt_html);
-			return;
-		}
-
-		let self = this;
-		frappe.call({
-			method: 'restaurant_management.restaurant_management.page.restaurant_billing_payments.restaurant_billing_payments.get_receipt',
-			args: { bill_no: bill_no },
-			callback: function (r) {
-				if (r.message && r.message.receipt_html) {
-					self._trigger_print(r.message.receipt_html);
-				}
-			}
-		});
-	}
-
-	_trigger_print(receipt_html) {
-		let printWindow = window.open('', '_blank', 'width=600,height=750');
-		if (!printWindow) {
-			frappe.msgprint(__('Please allow popups to print the guest bill receipt.'));
-			return;
-		}
-		printWindow.document.write(`
-			<!DOCTYPE html>
-			<html>
-			<head>
-				<meta charset="utf-8">
-				<title>RestroSphere_Bill</title>
-				<style>
-					body { font-family: 'Courier New', Courier, monospace; padding: 20px; margin: 0; background: #ffffff; }
-					@media print {
-						body { padding: 0; }
-						#printable-receipt-container { box-shadow: none !important; border: none !important; }
-					}
-				</style>
-			</head>
-			<body>
-				${receipt_html}
-				<script>
-					window.onload = function() {
-						window.focus();
-						window.print();
-					};
-				</script>
-			</body>
-			</html>
-		`);
-		printWindow.document.close();
+		if (receipt_html) frappe.restaurant.print(receipt_html);
+		else frappe.restaurant.print_bill(bill_no);
 	}
 
 	download_pdf(bill_no) {

@@ -3,6 +3,7 @@
 
 import json
 import os
+import shutil
 import copy
 import re
 import datetime
@@ -11,7 +12,34 @@ import io
 import frappe
 from frappe import _
 
+from restaurant_management.restaurant_management.services.hotel_link import ROOM, HotelLink, is_finished
+from restaurant_management.restaurant_management.services.pos_features import OFF_PREMISE, PosFeatures, is_off_premise
+from restaurant_management.restaurant_management.services.store_utils import (
+	bill_day,
+	check_visit_code,
+	clean_text,
+	is_staff,
+	money,
+	net_total,
+	next_number,
+	number,
+	paid_by,
+	rupees,
+	staff_only,
+	store_lock,
+	store_locked,
+	time_ago,
+)
+
 STORE_FILENAME = "demo_restaurant_store.json"
+
+MAX_IDEMPOTENCY_RECORDS = 500  # enough to recognise double taps without growing forever
+KITCHEN_STAGES = ("Confirmed", "Preparing", "Ready", "Served", "Delivered")
+VISIT_FIELDS = (
+	"customer", "customer_id", "customer_mobile", "guests", "seated_time", "seated_at", "order_id", "order_amount",
+	"order_status", "current_booking_ref", "reservation_id", "reservation_time", "notes", "visit_id", "visit_code",
+	"waiter_request", "bill_request",
+)
 
 DEFAULT_DATA = {
 	"areas": [
@@ -819,7 +847,9 @@ DEFAULT_DATA = {
 }
 
 
-class RestaurantStore:
+class RestaurantStore(PosFeatures, HotelLink):
+	uses_file_lock = True  # in-memory subclasses turn this off
+
 	_cached_data = None
 
 	MASTER_INVENTORY = DEFAULT_DATA["inventory"]
@@ -1253,7 +1283,7 @@ class RestaurantStore:
 		1. frappe.conf.get("customer_base_url") (site_config.json / common_site_config.json)
 		2. restaurant_info.customer_base_url in persistent store
 		3. data.customer_base_url in persistent store
-		4. Fallback: http://restaurant.local:8001 (or current site url)
+		4. Fallback: the address this site is being opened on
 		"""
 		try:
 			if frappe.conf and frappe.conf.get("customer_base_url"):
@@ -1281,14 +1311,10 @@ class RestaurantStore:
 		except Exception:
 			pass
 
-		site_url = frappe.utils.get_url()
-		if "8000" in site_url and "restaurant.local" in site_url:
-			site_url = site_url.replace(":8000", ":8001")
-		elif "restaurant.local" in site_url and ":8001" not in site_url:
-			site_url = "http://restaurant.local:8001"
-		return site_url.rstrip("/")
+		return frappe.utils.get_url().rstrip("/")
 
 	@classmethod
+	@store_locked
 	def set_customer_base_url(cls, base_url):
 		"""
 		Configures the customer base URL across persistent store and site config.
@@ -1296,6 +1322,8 @@ class RestaurantStore:
 		cleaned_url = (base_url or "").strip().rstrip("/")
 		if not cleaned_url:
 			cleaned_url = frappe.utils.get_url().rstrip("/")
+		if not re.match(r"^https?://[^\s<>\"']+$", cleaned_url):
+			frappe.throw(_("The customer address must start with http:// or https://"))
 
 		cls.update_restaurant_info(customer_base_url=cleaned_url)
 		data = cls.get_data()
@@ -1323,8 +1351,6 @@ class RestaurantStore:
 			data["restaurant_info"] = info
 			cls.save_data(data)
 		else:
-			if not info.get("name") or info.get("name") != "RESTROSPHERE":
-				info["name"] = "RESTROSPHERE"
 			if not info.get("address"):
 				info["address"] = cls.DEFAULT_RESTAURANT_INFO["address"]
 			if not info.get("address_lines"):
@@ -1332,12 +1358,13 @@ class RestaurantStore:
 		return info
 
 	@classmethod
+	@store_locked
 	def update_restaurant_info(cls, **kwargs):
 		"""
 		Updates the centralized restaurant configuration.
 		"""
 		data = cls.get_data()
-		info = cls.get_restaurant_info()
+		info = data["restaurant_info"]
 		for k, v in kwargs.items():
 			if v is not None:
 				info[k] = v
@@ -1365,7 +1392,9 @@ class RestaurantStore:
 				with open(path, "r", encoding="utf-8") as f:
 					data = json.load(f)
 			except Exception as e:
+				# Never fall through to the defaults here: that would overwrite every order and bill
 				frappe.log_error(f"Error reading {STORE_FILENAME}: {str(e)}")
+				frappe.throw(_("Restaurant data could not be read. Nothing was changed; please check {0}.").format(STORE_FILENAME))
 
 		if not data:
 			data = copy.deepcopy(DEFAULT_DATA)
@@ -1377,7 +1406,6 @@ class RestaurantStore:
 		needs_save = False
 
 		rich_customers = []
-		cust_lookup = {}
 		for i, c in enumerate(customers):
 			if isinstance(c, str):
 				default_match = next((dc for dc in DEFAULT_DATA.get("customers", []) if dc["name"].lower() == c.lower()), None)
@@ -1393,39 +1421,19 @@ class RestaurantStore:
 						"total_visits": 1,
 					}
 				rich_customers.append(rich_c)
-				cust_lookup[rich_c["name"].lower()] = rich_c
 				needs_save = True
 			elif isinstance(c, dict):
 				rich_customers.append(c)
-				if c.get("name"):
-					cust_lookup[c["name"].lower()] = c
 
 		data["customers"] = rich_customers
 
-		# Harmonize tables
-		for t in data.get("tables", []):
-			c_name = t.get("customer")
-			if c_name and (not t.get("customer_id") or not t.get("customer_mobile")):
-				match = cust_lookup.get(c_name.lower())
-				if match:
-					t["customer_id"] = match.get("customer_id", "")
-					t["customer_mobile"] = match.get("mobile", "")
-					needs_save = True
-
-		# Harmonize orders
-		for o in data.get("orders", []):
-			c_name = o.get("customer")
-			if c_name and (not o.get("customer_id") or not o.get("customer_mobile")):
-				match = cust_lookup.get(c_name.lower())
-				if match:
-					o["customer_id"] = match.get("customer_id", "")
-					o["customer_mobile"] = match.get("mobile", "")
-					needs_save = True
-
 		# Harmonize restaurant_info branding
 		rest_info = data.get("restaurant_info")
-		if not rest_info or not isinstance(rest_info, dict) or rest_info.get("name") != "RESTROSPHERE":
+		if not rest_info or not isinstance(rest_info, dict) or not rest_info.get("name"):
 			data["restaurant_info"] = copy.deepcopy(cls.DEFAULT_RESTAURANT_INFO)
+			needs_save = True
+		elif rest_info["name"].strip().lower() == "izen bistro":  # former brand
+			rest_info["name"] = cls.DEFAULT_RESTAURANT_INFO["name"]
 			needs_save = True
 
 		# Harmonize bills list
@@ -1438,17 +1446,8 @@ class RestaurantStore:
 				total = o.get("total", 0)
 				cgst = round(tax / 2.0, 2)
 				sgst = round(tax - cgst, 2)
-				existing_nums = []
-				for b in bills:
-					b_no = b.get("bill_no", "")
-					if b_no.startswith("BILL-2026-"):
-						try:
-							existing_nums.append(int(b_no.split("-")[-1]))
-						except ValueError:
-							pass
-				b_num = (max(existing_nums) + 1) if existing_nums else 1
 				bill_obj = {
-					"bill_no": f"BILL-2026-{b_num:04d}",
+					"bill_no": next_number("BILL", (b.get("bill_no") for b in bills)),
 					"order_id": o.get("order_id"),
 					"table_no": o.get("table_no", ""),
 					"area": o.get("area", "Main Dining Hall"),
@@ -1460,15 +1459,15 @@ class RestaurantStore:
 					"created_at": o.get("created_at") or frappe.utils.now_datetime().strftime("%Y-%m-%d %H:%M:%S"),
 					"items": copy.deepcopy(o.get("items", [])),
 					"subtotal": subtotal,
-					"formatted_subtotal": f"₹{subtotal:,}",
+					"formatted_subtotal": money(subtotal),
 					"cgst": cgst,
-					"formatted_cgst": f"₹{cgst:,}",
+					"formatted_cgst": money(cgst),
 					"sgst": sgst,
-					"formatted_sgst": f"₹{sgst:,}",
+					"formatted_sgst": money(sgst),
 					"tax": tax,
-					"formatted_tax": f"₹{tax:,}",
+					"formatted_tax": money(tax),
 					"total": total,
-					"formatted_total": o.get("formatted_amount", f"₹{total:,}"),
+					"formatted_total": o.get("formatted_amount", money(total)),
 					"payment_status": o.get("payment_status", "Unpaid"),
 					"payment_method": o.get("payment_method", ""),
 					"payment_reference": o.get("payment_reference", ""),
@@ -1521,15 +1520,16 @@ class RestaurantStore:
 		current_menu_items = data.setdefault("menu_items", [])
 		current_item_map = {m.get("item_id"): m for m in current_menu_items}
 
+		valid_categories = {m["category"] for m in DEFAULT_DATA["menu_items"]}
+
 		# Update existing items with migrated categories and names
 		for m_id, (m_name, m_cat) in category_updates.items():
 			if m_id in current_item_map:
 				it = current_item_map[m_id]
-				if it.get("category") != m_cat:
+				# Only migrate retired categories; staff edits to names and categories must stick
+				if it.get("category") not in valid_categories:
 					it["category"] = m_cat
-					needs_save = True
-				if it.get("name") != m_name:
-					it["name"] = m_name
+					it["name"] = it.get("name") or m_name
 					needs_save = True
 
 		# Ensure all items have their images, recipes, and structured recipe_details
@@ -1649,6 +1649,9 @@ class RestaurantStore:
 			needs_save = True
 
 		if needs_save:
+			if cls.uses_file_lock and not getattr(frappe.local, "restaurant_store_lock_depth", 0):
+				with store_lock(path):
+					return cls.get_data()  # repair the latest copy, not the one read before the lock
 			cls.save_data(data)
 
 		cls._cached_data = data
@@ -1660,17 +1663,26 @@ class RestaurantStore:
 		Persists demo data atomically to disk.
 		"""
 		cls._cached_data = data
+		cls.sync_merged_tables(data)
 		path = cls.get_file_path()
-		tmp_path = path + ".tmp"
+		records = data.get("idempotency_records")
+		if records and len(records) > MAX_IDEMPOTENCY_RECORDS:
+			for key in list(records)[:-MAX_IDEMPOTENCY_RECORDS]:
+				del records[key]
+		tmp_path = f"{path}.{secrets.token_hex(4)}.tmp"
 		with open(tmp_path, "w", encoding="utf-8") as f:
 			json.dump(data, f, indent=2, ensure_ascii=False)
 		os.replace(tmp_path, path)
 
 	@classmethod
+	@store_locked
 	def reset_to_default(cls):
 		"""
 		Resets shared store back to default demo state.
 		"""
+		path = cls.get_file_path()
+		if cls.uses_file_lock and os.path.exists(path):
+			shutil.copy2(path, path + ".before-reset")
 		data = copy.deepcopy(DEFAULT_DATA)
 		cls.save_data(data)
 		return data
@@ -1721,23 +1733,22 @@ class RestaurantStore:
 			o for o in orders
 			if (o.get("customer_id") and o.get("customer_id") == target.get("customer_id"))
 			or (o.get("customer_mobile") and o.get("customer_mobile") == target.get("mobile"))
-			or (o.get("customer") and o.get("customer").lower() == target.get("name", "").lower())
 		]
 
 		total_spent = sum(o.get("total", 0) for o in cust_orders)
 		res = copy.deepcopy(target)
 		res["order_count"] = len(cust_orders)
 		res["total_spent"] = total_spent
-		res["formatted_spent"] = f"₹{total_spent:,}"
+		res["formatted_spent"] = money(total_spent)
 		res["recent_orders"] = [
 			{
 				"order_id": o.get("order_id"),
 				"table_no": o.get("table_no"),
 				"total": o.get("total"),
-				"formatted_amount": o.get("formatted_amount", f"₹{o.get('total', 0):,}"),
+				"formatted_amount": o.get("formatted_amount", money(o.get('total', 0))),
 				"status": o.get("status"),
 				"payment_status": o.get("payment_status"),
-				"time_ago": o.get("time_ago", "Recently"),
+				"time_ago": time_ago(o),
 				"items_count": sum(it.get("qty", 1) for it in o.get("items", [])),
 			}
 			for o in cust_orders[:5]
@@ -1745,6 +1756,7 @@ class RestaurantStore:
 		return res
 
 	@classmethod
+	@store_locked
 	def get_or_create_customer(cls, name, mobile, update_visit=False):
 		data = cls.get_data()
 		customers = data.get("customers", [])
@@ -1758,7 +1770,7 @@ class RestaurantStore:
 				break
 
 		if target:
-			clean_name = (name or "").strip()
+			clean_name = clean_text(name)
 			if clean_name and clean_name not in ["Walk-in Guest", "Guest Party", "Reserved Party"] and target.get("name") in ["", "Walk-in Guest", "Guest Party"]:
 				target["name"] = clean_name
 			if update_visit:
@@ -1767,7 +1779,7 @@ class RestaurantStore:
 			cls.save_data(data)
 			return target
 
-		clean_name = (name or "").strip()
+		clean_name = clean_text(name)
 		if not clean_name or clean_name in ["Walk-in Guest", "Guest Party", "Reserved Party"]:
 			frappe.throw(_("Customer name is required to register a new customer with mobile {0}.").format(clean_mobile))
 
@@ -1821,13 +1833,12 @@ class RestaurantStore:
 			o for o in orders
 			if (o.get("customer_id") and o.get("customer_id") == cust["customer_id"])
 			or (o.get("customer_mobile") and o.get("customer_mobile") == cust["mobile"])
-			or (o.get("customer") and o.get("customer").lower() == cust["name"].lower())
 		]
 
 		dish_counts = {}
 		for o in cust_orders:
 			for it in o.get("items", []):
-				dname = it.get("name")
+				dname = it.get("dish") or it.get("name")
 				dish_counts[dname] = dish_counts.get(dname, 0) + it.get("qty", 1)
 
 		sorted_dishes = sorted(dish_counts.items(), key=lambda x: x[1], reverse=True)[:5]
@@ -1837,7 +1848,7 @@ class RestaurantStore:
 			"customer": cust,
 			"total_orders": len(cust_orders),
 			"total_spent": sum(o.get("total", 0) for o in cust_orders),
-			"formatted_total_spent": f"₹{sum(o.get('total', 0) for o in cust_orders):,}",
+			"formatted_total_spent": money(sum(o.get('total', 0) for o in cust_orders)),
 			"orders": cust_orders,
 			"favorite_dishes": favorites,
 		}
@@ -1855,9 +1866,8 @@ class RestaurantStore:
 		for o in orders:
 			cid = o.get("customer_id")
 			cmob = o.get("customer_mobile")
-			cname = o.get("customer")
 			tot = o.get("total", 0)
-			for key in [cid, cmob, cname.lower() if cname else None]:
+			for key in [cid, cmob]:
 				if key:
 					if key not in customer_stats:
 						customer_stats[key] = {"orders": 0, "spent": 0}
@@ -1877,7 +1887,7 @@ class RestaurantStore:
 				if s not in cid.lower() and s not in mob and s not in name.lower():
 					continue
 
-			stat = customer_stats.get(cid) or customer_stats.get(mob) or customer_stats.get(name.lower()) or {}
+			stat = customer_stats.get(cid) or customer_stats.get(mob) or {}
 			spent = stat.get("spent", 0)
 			orders_count = stat.get("orders", 0)
 
@@ -1888,7 +1898,7 @@ class RestaurantStore:
 				"total_visits": c.get("total_visits", max(1, orders_count)),
 				"last_visit": c.get("last_visit", "Recent"),
 				"total_spent": spent,
-				"formatted_spent": f"₹{spent:,}",
+				"formatted_spent": money(spent),
 				"created_at": c.get("created_at", ""),
 			})
 
@@ -1947,29 +1957,39 @@ class RestaurantStore:
 					"dish": it.get("name"),
 					"qty": it.get("qty", 1),
 					"price": it.get("price", 0),
-					"rate": f"₹{it.get('price', 0):,}",
-					"amount": f"₹{it.get('amount', it.get('price', 0) * it.get('qty', 1)):,}",
-					"formatted_price": f"₹{it.get('price', 0):,}",
-					"formatted_amount": f"₹{it.get('amount', it.get('price', 0) * it.get('qty', 1)):,}",
+					"rate": money(it.get('price', 0)),
+					"amount": money(it.get('amount', it.get('price', 0) * it.get('qty', 1))),
+					"formatted_price": money(it.get('price', 0)),
+					"formatted_amount": money(it.get('amount', it.get('price', 0) * it.get('qty', 1))),
 				}
 				for it in source.get("items", [])
 			],
 			"subtotal": subtotal,
-			"formatted_subtotal": f"₹{subtotal:,}",
+			"formatted_subtotal": money(subtotal),
 			"cgst": cgst,
-			"formatted_cgst": f"₹{cgst:,}",
+			"formatted_cgst": money(cgst),
 			"sgst": sgst,
-			"formatted_sgst": f"₹{sgst:,}",
+			"formatted_sgst": money(sgst),
 			"tax": tax,
-			"formatted_tax": f"₹{tax:,}",
+			"formatted_tax": money(tax),
 			"total": total,
-			"formatted_total": source.get("formatted_amount", f"₹{total:,}"),
+			"formatted_total": money(total),
 			"payment_status": source.get("payment_status", "Unpaid"),
 			"payment_method": source.get("payment_method") or ("Pending" if source.get("payment_status") != "Paid" else "Cash"),
 			"payment_reference": source.get("payment_reference", ""),
 			"paid_at": source.get("paid_at", ""),
 			"notes": source.get("notes", ""),
+			"service_type": source.get("service_type") or "Dine-in",
+			"address": source.get("address", ""),
+			"discount": source.get("discount"),
+			"discount_amount": source.get("discount_amount", 0),
+			"delivery_charge": source.get("delivery_charge", 0),
+			"payments": source.get("payments", []),
+			"refunded": source.get("refunded", 0),
+			"refunds": source.get("refunds", []),
 		}
+		if receipt_data["payment_status"] != "Paid" and total and rest_info.get("upi_id"):
+			receipt_data["upi"] = cls.get_upi_qr(order_id_or_bill_no)
 		receipt_data["receipt_html"] = cls.render_receipt_html(receipt_data)
 		return receipt_data
 
@@ -2003,8 +2023,8 @@ class RestaurantStore:
 		for it in receipt.get("items", []):
 			name_esc = frappe.utils.escape_html(str(it.get("name", "")))
 			item_id_esc = frappe.utils.escape_html(str(it.get("item_id", "")))
-			price_fmt = it.get("formatted_price") or f"₹{it.get('price', 0):,}"
-			amt_fmt = it.get("formatted_amount") or f"₹{it.get('amount', 0):,}"
+			price_fmt = it.get("formatted_price") or money(it.get('price', 0))
+			amt_fmt = it.get("formatted_amount") or money(it.get('amount', 0))
 			qty = it.get("qty", 1)
 			items_rows += f"""
 				<tr>
@@ -2027,12 +2047,40 @@ class RestaurantStore:
 		badge_border = "#a7f3d0" if is_paid else "#fed7aa"
 		badge_text = "PAID" if is_paid else "PAYMENT PENDING"
 
-		subtotal_fmt = receipt.get("formatted_subtotal") or f"₹{receipt.get('subtotal', 0):,}"
-		cgst_fmt = receipt.get("formatted_cgst") or f"₹{receipt.get('cgst', 0):,}"
-		sgst_fmt = receipt.get("formatted_sgst") or f"₹{receipt.get('sgst', 0):,}"
-		tax_fmt = receipt.get("formatted_tax") or f"₹{receipt.get('tax', 0):,}"
-		total_fmt = receipt.get("formatted_total") or f"₹{receipt.get('total', 0):,}"
+		subtotal_fmt = receipt.get("formatted_subtotal") or money(receipt.get('subtotal', 0))
+		cgst_fmt = receipt.get("formatted_cgst") or money(receipt.get('cgst', 0))
+		sgst_fmt = receipt.get("formatted_sgst") or money(receipt.get('sgst', 0))
+		tax_fmt = receipt.get("formatted_tax") or money(receipt.get('tax', 0))
+		total_fmt = receipt.get("formatted_total") or money(receipt.get('total', 0))
 		payment_method = receipt.get("payment_method") or "Cash"
+
+		def row(label, value):
+			return (
+				'<div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">'
+				f"<span>{frappe.utils.escape_html(label)}</span><span>{value}</span></div>"
+			)
+
+		extra_rows = ""
+		if receipt.get("discount_amount"):
+			reason = (receipt.get("discount") or {}).get("reason")
+			extra_rows += row(f"Discount ({reason}):" if reason else "Discount:", f"-{money(receipt['discount_amount'])}")
+		if receipt.get("delivery_charge"):
+			extra_rows += row("Delivery charge:", money(receipt["delivery_charge"]))
+		payment_rows = ""
+		if len(receipt.get("payments") or []) > 1:
+			payment_rows = "".join(
+				row(" ".join(x for x in (p.get("label"), p["method"]) if x) + ":", money(p["amount"])) for p in receipt["payments"]
+			)
+		if receipt.get("refunded"):
+			payment_rows += row("Refunded:", f"-{money(receipt['refunded'])}")
+		address_row = f'<div style="margin-top: 0.2rem;"><strong>Deliver to:</strong> {frappe.utils.escape_html(receipt["address"])}</div>' if receipt.get("address") else ""
+		upi = receipt.get("upi") or {}
+		upi_html = (
+			f'<div style="text-align: center; border-top: 1px dashed #94a3b8; padding-top: 0.75rem; margin-top: 0.75rem;">'
+			f'<div style="width: 132px; margin: 0 auto;">{upi["svg"]}</div>'
+			f'<div style="font-size: 0.78rem; font-weight: 700; margin-top: 0.35rem;">Scan to pay {upi["formatted_amount"]} by UPI</div></div>'
+			if upi.get("configured") else ""
+		)
 
 		return f"""
 			<div class="restaurant-receipt-printable" id="printable-receipt-container" style="font-family: 'Courier New', Courier, monospace; max-width: 440px; margin: 0 auto; background: #ffffff; color: #0f172a; padding: 1.25rem; border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
@@ -2059,6 +2107,7 @@ class RestaurantStore:
 						<div>
 							<div><strong>Customer:</strong> {cust_display}</div>
 							{mobile_html}
+							{address_row}
 						</div>
 						<span class="badge" style="font-family: inherit; font-size: 0.75rem; background: {badge_bg}; color: {badge_color}; border: 1px solid {badge_border}; padding: 3px 6px;">
 							{badge_text}
@@ -2086,6 +2135,7 @@ class RestaurantStore:
 						<span>Subtotal (Item Total):</span>
 						<span style="font-weight: 600;">{subtotal_fmt}</span>
 					</div>
+					{extra_rows}
 					<div style="display: flex; justify-content: space-between; margin-bottom: 0.2rem; color: #475569; font-size: 0.78rem;">
 						<span>CGST (2.5%):</span>
 						<span>{cgst_fmt}</span>
@@ -2106,6 +2156,7 @@ class RestaurantStore:
 						<span>Payment Mode:</span>
 						<span style="font-weight: 600;">{payment_method}</span>
 					</div>
+					{payment_rows}
 					{f"""<div style="display: flex; justify-content: space-between; font-size: 0.78rem; margin-bottom: 0.25rem; color: #475569;">
 						<span>Payment Ref:</span>
 						<span style="font-weight: 600; font-family: monospace;">{frappe.utils.escape_html(str(receipt.get("payment_reference")))}</span>
@@ -2115,6 +2166,8 @@ class RestaurantStore:
 						<span>{frappe.utils.escape_html(str(receipt.get("paid_at")))}</span>
 					</div>""" if receipt.get("paid_at") else ""}
 				</div>
+
+				{upi_html}
 
 				<!-- Footer Note -->
 				<div style="text-align: center; border-top: 1px dashed #94a3b8; padding-top: 0.75rem; margin-top: 0.75rem; font-size: 0.74rem; color: #64748b;">
@@ -2164,6 +2217,7 @@ class RestaurantStore:
 	# Floor & Table Operations
 	# =========================================================================
 	@classmethod
+	@store_locked
 	def get_floor_data(cls):
 		data = cls.get_data()
 		tables = [
@@ -2281,9 +2335,9 @@ class RestaurantStore:
 					"booking_ref": r["booking_ref"],
 					"booking_time": str(r["booking_time"]),
 					"party_size": r["party_size"],
-					"customer_name": r["customer_name"],
+					"customer_name": clean_text(r["customer_name"]),
 					"customer_mobile": r.get("customer_mobile", "") or "",
-					"notes": r.get("notes", "") or "",
+					"notes": clean_text(r.get("notes")),
 				}
 				for r in upcoming
 			]
@@ -2293,9 +2347,9 @@ class RestaurantStore:
 					"booking_ref": next_r["booking_ref"],
 					"booking_time": str(next_r["booking_time"]),
 					"party_size": next_r["party_size"],
-					"customer_name": next_r["customer_name"],
+					"customer_name": clean_text(next_r["customer_name"]),
 					"customer_mobile": next_r.get("customer_mobile", "") or "",
-					"notes": next_r.get("notes", "") or "",
+					"notes": clean_text(next_r.get("notes")),
 				}
 			else:
 				t["next_reservation"] = None
@@ -2325,10 +2379,6 @@ class RestaurantStore:
 					areas_map[area]["reserved"] += 1
 				elif t.get("status") == "Reserved":
 					areas_map[area]["reserved"] += 1
-
-		for area_name, a_info in areas_map.items():
-			if area_name != "All Areas":
-				a_info["available"] = max(0, a_info["count"] - a_info["occupied"] - a_info["reserved"])
 
 		areas_list = [
 			{
@@ -2383,9 +2433,9 @@ class RestaurantStore:
 					"booking_date": str(r["booking_date"]),
 					"booking_time": str(r["booking_time"]),
 					"party_size": r["party_size"],
-					"customer_name": r["customer_name"],
+					"customer_name": clean_text(r["customer_name"]),
 					"customer_mobile": r.get("customer_mobile") or "",
-					"notes": r.get("notes") or "",
+					"notes": clean_text(r.get("notes")),
 					"status": r.get("status") or "Confirmed",
 				}
 				for r in all_upcoming
@@ -2397,6 +2447,7 @@ class RestaurantStore:
 		}
 
 	@classmethod
+	@store_locked
 	def seat_walk_in(
 		cls,
 		table_no,
@@ -2417,6 +2468,10 @@ class RestaurantStore:
 		target = next((t for t in tables if t["table_no"] == table_no), None)
 		if not target:
 			frappe.throw(_("Table {0} not found").format(table_no))
+		if target.get("status") == "Occupied":
+			frappe.throw(_("Table {0} is already occupied.").format(table_no))
+		customer = clean_text(customer)
+		notes = clean_text(notes)
 
 		clean_mobile = ""
 		cust_record = None
@@ -2424,14 +2479,6 @@ class RestaurantStore:
 			clean_mobile = cls.normalize_and_validate_mobile(customer_mobile)
 			cust_record = cls.get_or_create_customer(name=customer, mobile=clean_mobile, update_visit=True)
 			data["customers"] = cls.get_data().get("customers", [])
-		elif customer:
-			clean_name = (customer or "").strip()
-			for c in data.get("customers", []):
-				if isinstance(c, dict) and c.get("name", "").strip().lower() == clean_name.lower():
-					cust_record = c
-					cust_record["total_visits"] = cust_record.get("total_visits", 0) + 1
-					cust_record["last_visit"] = frappe.utils.now_datetime().strftime("%Y-%m-%d %H:%M:%S")
-					break
 
 		target["status"] = "Occupied"
 		target["customer"] = cust_record["name"] if cust_record else (customer or "Walk-in Guest")
@@ -2461,6 +2508,7 @@ class RestaurantStore:
 		return cls.get_floor_data()
 
 	@classmethod
+	@store_locked
 	def checkin_reservation(cls, table_no, booking_ref, notes=""):
 		"""
 		Checks in a guest holding an existing confirmed reservation.
@@ -2511,19 +2559,21 @@ class RestaurantStore:
 				_("Reservation '{0}' has status '{1}' and is not eligible for check-in.").format(clean_ref, res["status"])
 			)
 
-		# 3. Update database record: change status to 'Seated'
-		frappe.db.set_value("Restaurant Reservation", res["name"], "status", "Seated")
-		frappe.db.commit()
-
-		# 4. Seat the party at the live table
+		# 3. The table itself must be free before the reservation is touched
 		data = cls.get_data()
 		tables = data.get("tables", [])
 		target = next((t for t in tables if t["table_no"] == table_no), None)
 		if not target:
 			frappe.throw(_("Table {0} not found").format(table_no))
+		if target.get("status") == "Occupied":
+			frappe.throw(_("Table {0} is still occupied. Release or transfer the current guests first.").format(table_no))
+
+		# 4. Update database record, then seat the party at the live table
+		frappe.db.set_value("Restaurant Reservation", res["name"], "status", "Seated")
+		frappe.db.commit()
 
 		target["status"] = "Occupied"
-		target["customer"] = res["customer_name"]
+		target["customer"] = clean_text(res["customer_name"])
 		target["customer_id"] = res.get("customer_id", "")
 		target["customer_mobile"] = res["customer_mobile"]
 		target["guests"] = int(res["party_size"])
@@ -2532,7 +2582,7 @@ class RestaurantStore:
 		target["current_booking_ref"] = clean_ref
 		target["reservation_id"] = clean_ref
 		target["reservation_time"] = res["booking_time"]
-		target["notes"] = notes or res.get("notes", "") or ""
+		target["notes"] = clean_text(notes or res.get("notes"))
 
 		# Initialize persistent visit session and 4-digit passcode for QR ordering
 		now_dt = frappe.utils.now_datetime()
@@ -2550,6 +2600,7 @@ class RestaurantStore:
 		return cls.get_floor_data()
 
 	@classmethod
+	@store_locked
 	def release_table(cls, table_no):
 		"""
 		Releases/vacates a table and marks it Available.
@@ -2564,6 +2615,19 @@ class RestaurantStore:
 		target = next((t for t in tables if t["table_no"] == table_no), None)
 		if not target:
 			frappe.throw(_("Table {0} not found").format(table_no))
+		if target.get("merged_into"):
+			return cls.separate_table(table_no)
+		for joined in tables:
+			if joined.get("merged_into") == table_no:
+				cls._complete_booking(joined)
+
+		order = next((o for o in data.get("orders", []) if target.get("order_id") and o.get("order_id") == target["order_id"]), None)
+		if order and order.get("status") not in ("Paid", "Cancelled", "Delivered") and order.get("payment_status") not in ("Paid", "Charged to Room"):
+			frappe.throw(
+				_("Table {0} has an unpaid order ({1}, {2}). Take the payment in Billing, or cancel the order, before releasing the table.").format(
+					table_no, order["order_id"], money(order.get("total", 0))
+				)
+			)
 
 		current_ref = target.get("current_booking_ref") or target.get("reservation_id")
 
@@ -2598,6 +2662,7 @@ class RestaurantStore:
 		return cls.get_floor_data()
 
 	@classmethod
+	@store_locked
 	def call_waiter(cls, table_no, visit_code):
 		"""
 		Records a guest request for server/waiter assistance.
@@ -2612,9 +2677,7 @@ class RestaurantStore:
 		if target.get("status") != "Occupied":
 			frappe.throw(_("Table {0} is currently not seated.").format(table_no))
 
-		clean_code = str(visit_code or "").strip()
-		expected_code = str(target.get("visit_code", "")).strip()
-		if not clean_code or not expected_code or clean_code != expected_code:
+		if not check_visit_code(target, visit_code):
 			frappe.throw(_("Invalid or expired table passcode. Please check with your server."))
 
 		req = target.get("waiter_request")
@@ -2646,6 +2709,7 @@ class RestaurantStore:
 		}
 
 	@classmethod
+	@store_locked
 	def mark_waiter_handled(cls, table_no):
 		"""
 		Marks a waiter request as handled by staff and dismisses the alert.
@@ -2666,6 +2730,7 @@ class RestaurantStore:
 		}
 
 	@classmethod
+	@store_locked
 	def request_bill(cls, table_no, visit_code):
 		"""
 		Notifies cashier that the seated guests at table_no have requested the bill.
@@ -2681,9 +2746,7 @@ class RestaurantStore:
 		if target.get("status") != "Occupied":
 			frappe.throw(_("Table {0} is currently not seated.").format(table_no))
 
-		clean_code = str(visit_code or "").strip()
-		expected_code = str(target.get("visit_code", "")).strip()
-		if not clean_code or not expected_code or clean_code != expected_code:
+		if not check_visit_code(target, visit_code):
 			frappe.throw(_("Invalid or expired table passcode. Please check with your server."))
 
 		order_id = target.get("order_id")
@@ -2722,6 +2785,7 @@ class RestaurantStore:
 		}
 
 	@classmethod
+	@store_locked
 	def mark_bill_handled(cls, table_no):
 		"""
 		Marks a bill request as handled by staff/cashier.
@@ -2794,11 +2858,6 @@ class RestaurantStore:
 			"order_amount": target.get("order_amount", ""),
 		}
 
-	@staticmethod
-	def is_hotel_installed():
-		"""Room service needs the optional hotel app; RestroSphere must work without it."""
-		return "izensphere_stay_and_dine" in frappe.get_installed_apps()
-
 	@classmethod
 	def get_active_room_reservation(cls, room_no, property=None, token=None):
 		"""
@@ -2808,7 +2867,8 @@ class RestaurantStore:
 		if not room_no or not cls.is_hotel_installed():
 			return None
 		clean_tok = str(token).strip() if token else ""
-		if clean_tok:
+		# a stay code is letters and digits, at least the short four; % and _ would match any stay
+		if len(clean_tok) >= 4 and clean_tok.isalnum():
 			clean_no_tok = str(room_no).replace("Room", "").replace("room", "").strip()
 			prop_cond = "AND property = %s" if property else ""
 			tok_params = [clean_tok, f"{clean_tok}%"] + ([property] if property else [])
@@ -2865,114 +2925,6 @@ class RestaurantStore:
 		return None
 
 	@classmethod
-	def post_room_service_order_to_folio(cls, order):
-		"""
-		Posts delivered room service food charge to the guest's Folio in RestroSphere.
-		Enforces:
-		- 100% Idempotency: exact order_id in ({order_id}) prevents double charges on retry.
-		- Checks room charges permission on stay (assert_room_charges_allowed).
-		- Records itemized dishes, 5% F&B GST, and business date.
-		- Updates order with payment_method='Room Transfer' and payment_status='Charged to Room'.
-		"""
-		if not order:
-			return None
-		order_id = order.get("order_id")
-		res_name = order.get("reservation")
-		room_no = order.get("room") or str(order.get("table_no", "")).replace("Room", "").strip()
-
-		if not res_name and room_no:
-			res_dict = cls.get_active_room_reservation(room_no, property=order.get("property"))
-			if res_dict:
-				res_name = res_dict.get("name")
-				order["reservation"] = res_name
-
-		if not res_name:
-			frappe.log_error(f"Cannot post room charge: No reservation found for room {room_no} (order {order_id})")
-			return None
-
-		res = frappe.get_doc("Reservation", res_name)
-		from izensphere_stay_and_dine.pos import assert_room_charges_allowed
-		assert_room_charges_allowed(res.name)
-
-		from izensphere_stay_and_dine.folio import target_folio, _recalculate
-		folio_name = target_folio(res, "Food & Beverage", is_alcohol=0)
-		folio = frappe.get_doc("Folio", folio_name)
-
-		if folio.status == "Closed":
-			frappe.throw(_("Folio {0} is closed — cannot post room charge.").format(folio_name))
-
-		# IDEMPOTENCY CHECK
-		ref_tag = f"({order_id})"
-		existing_charge = next((c for c in folio.charges if ref_tag in (c.description or "")), None)
-
-		data = cls.get_data()
-		live_order = next((o for o in data.get("orders", []) if o.get("order_id") == order_id), order)
-
-		if existing_charge:
-			live_order["posted_to_folio"] = True
-			live_order["folio"] = folio.name
-			live_order["folio_charge_id"] = existing_charge.name
-			live_order["payment_method"] = "Room Transfer"
-			live_order["payment_status"] = "Charged to Room"
-			cls.save_data(data)
-			return {
-				"already_posted": True,
-				"folio": folio.name,
-				"charge_name": existing_charge.name,
-				"order_id": order_id
-			}
-
-		items = live_order.get("items", [])
-		detail = ", ".join(f"{it.get('name')} ×{int(it.get('quantity', 1))}" for it in items)
-		desc = f"Room Service: {detail} ({order_id})"
-
-		from izensphere_stay_and_dine.business_date import get_business_date
-		bdate = get_business_date(res.property)
-		order_subtotal = float(live_order.get("subtotal") or round(float(live_order.get("total", 0)) / 1.05, 2))
-		gst_rate = 5.0
-
-		folio.append("charges", {
-			"posting_date": bdate,
-			"charge_type": "Food & Beverage",
-			"reservation": res.name,
-			"description": desc,
-			"qty": 1,
-			"rate": order_subtotal,
-			"amount": order_subtotal,
-			"gst_rate": gst_rate,
-			"auto_posted": 1,
-			"is_alcohol": 0,
-		})
-		_recalculate(folio)
-
-		from izensphere_stay_and_dine.ledger import save_folio, record_charge_ledger
-		save_folio(folio)
-
-		new_charge = folio.charges[-1]
-		try:
-			record_charge_ledger(folio, new_charge.as_dict())
-		except Exception:
-			frappe.log_error(title="Folio ledger charge write failed")
-
-		live_order["posted_to_folio"] = True
-		live_order["folio"] = folio.name
-		live_order["folio_charge_id"] = new_charge.name
-		live_order["payment_method"] = "Room Transfer"
-		live_order["payment_status"] = "Charged to Room"
-		cls.save_data(data)
-
-		order_total = round(float(live_order.get("total") or round(order_subtotal * 1.05, 2)), 2)
-
-		return {
-			"success": True,
-			"folio": folio.name,
-			"charge_name": new_charge.name,
-			"order_id": order_id,
-			"total": order_total,
-			"description": desc
-		}
-
-	@classmethod
 	def update_table_status(
 		cls,
 		table_no,
@@ -2994,8 +2946,11 @@ class RestaurantStore:
 			return cls.release_table(table_no)
 
 		elif status == "Occupied":
+			table = next((t for t in cls.get_data().get("tables", []) if t["table_no"] == table_no), None)
 			if booking_ref:
 				return cls.checkin_reservation(table_no=table_no, booking_ref=booking_ref, notes=notes)
+			elif table and table.get("status") == "Occupied":
+				return cls.update_visit_notes(table_no, notes)
 			else:
 				return cls.seat_walk_in(
 					table_no=table_no,
@@ -3007,19 +2962,18 @@ class RestaurantStore:
 
 		elif status == "Reserved":
 			from restaurant_management.restaurant_management.services.reservation_service import ReservationService
+			if not customer_mobile:
+				frappe.throw(_("Please enter the guest's mobile number to reserve a table."))
 			party_size_val = int(guests) if guests else 2
 			staff_time = reservation_time or "07:00 PM"
-			try:
-				norm_time = ReservationService.normalize_booking_time(staff_time)
-			except Exception:
-				norm_time = "07:00 PM"
+			norm_time = ReservationService.normalize_booking_time(staff_time)
 
 			ReservationService.create_reservation(
 				booking_date=frappe.utils.nowdate(),
 				booking_time=norm_time,
 				party_size=party_size_val,
-				customer_name=customer or "Reserved Party",
-				customer_mobile=customer_mobile or "9820010000",
+				customer_name=customer,
+				customer_mobile=customer_mobile,
 				notes=notes or "",
 				table_no=table_no,
 				source="Staff"
@@ -3030,6 +2984,17 @@ class RestaurantStore:
 			frappe.throw(_("Unsupported table status '{0}'").format(status))
 
 	@classmethod
+	@store_locked
+	def update_visit_notes(cls, table_no, notes=""):
+		"""Edits the notes of a seated table without disturbing its order, passcode or reservation."""
+		data = cls.get_data()
+		table = next(t for t in data["tables"] if t["table_no"] == table_no)
+		table["notes"] = clean_text(notes)
+		cls.save_data(data)
+		return cls.get_floor_data()
+
+	@classmethod
+	@store_locked
 	def transfer_table(cls, from_table_no, to_table_no, reason=""):
 		"""
 		Transfers an occupied table (including guest details, customer ID,
@@ -3045,40 +3010,40 @@ class RestaurantStore:
 			frappe.throw(_("Source table {0} not found").format(from_table_no))
 		if not to_table:
 			frappe.throw(_("Target table {0} not found").format(to_table_no))
+		if from_table.get("merged_into") or any(t.get("merged_into") == from_table_no for t in tables):
+			frappe.throw(_("Table {0} is joined to another table. Separate them before moving the guests.").format(from_table_no))
 		if from_table["status"] != "Occupied":
 			frappe.throw(_("Source table {0} is not currently occupied").format(from_table_no))
 		if to_table["status"] != "Available":
 			frappe.throw(_("Target table {0} is not available (Current status: {1})").format(to_table_no, to_table["status"]))
 
 		# Move guest and seating details
+		# (the whole visit moves, including the guests' QR passcode and their reservation)
 		to_table["status"] = "Occupied"
-		to_table["customer"] = from_table.get("customer", "")
-		to_table["customer_id"] = from_table.get("customer_id", "")
-		to_table["customer_mobile"] = from_table.get("customer_mobile", "")
-		to_table["guests"] = from_table.get("guests", 0)
-		to_table["seated_time"] = from_table.get("seated_time", "")
-		to_table["order_id"] = from_table.get("order_id", "")
-		to_table["order_amount"] = from_table.get("order_amount", "")
-		to_table["order_status"] = from_table.get("order_status", "")
+		for field in VISIT_FIELDS:
+			to_table[field] = from_table.get(field)
+		for field in ("waiter_request", "bill_request"):
+			if to_table[field]:
+				to_table[field]["table_no"] = to_table_no
 
 		transfer_note = f"Transferred from {from_table_no}"
 		if reason:
-			transfer_note += f": {reason}"
-		existing_notes = from_table.get("notes", "")
+			transfer_note += f": {clean_text(reason)}"
+		existing_notes = from_table.get("notes") or ""
 		to_table["notes"] = f"{existing_notes} [{transfer_note}]" if existing_notes else f"[{transfer_note}]"
 
 		# Reset from_table to Available
+		booking_ref = to_table.get("current_booking_ref")
+		if booking_ref:
+			frappe.db.set_value(
+				"Restaurant Reservation", {"booking_ref": booking_ref}, {"table_no": to_table_no, "table_area": to_table.get("area", "")}
+			)
+
 		from_table["status"] = "Available"
-		from_table["customer"] = ""
-		from_table["customer_id"] = ""
-		from_table["customer_mobile"] = ""
+		for field in VISIT_FIELDS:
+			from_table[field] = ""
 		from_table["guests"] = 0
-		from_table["seated_time"] = ""
-		from_table["order_id"] = ""
-		from_table["order_amount"] = ""
-		from_table["order_status"] = ""
-		from_table["reservation_time"] = ""
-		from_table["notes"] = ""
+		from_table["waiter_request"] = from_table["bill_request"] = None
 
 		# Update active order reference (if any)
 		active_order_id = to_table.get("order_id")
@@ -3088,6 +3053,10 @@ class RestaurantStore:
 					o["table_no"] = to_table_no
 					o["area"] = to_table.get("area", "")
 					break
+			for b in data.get("bills", []):
+				if b.get("order_id") == active_order_id and b.get("payment_status") != "Paid":
+					b["table_no"] = to_table_no
+					b["area"] = to_table.get("area", "")
 
 		# Update active KDS tickets / kitchen batches (if any)
 		for kds in data.get("kds_tickets", []):
@@ -3121,6 +3090,24 @@ class RestaurantStore:
 		recent = durations[:sample]
 		return _("{0} min").format(max(1, round(sum(recent) / len(recent))))
 
+	@staticmethod
+	def table_stage(table, order):
+		"""What a table needs right now. The floor screen applies the same order of importance."""
+		if table.get("status") == "Reserved":
+			return "reserved"
+		if table.get("status") != "Occupied":
+			return "free"
+		if table.get("merged_into"):
+			return "joined"
+		rounds = [b.get("status") for b in (order or {}).get("batches") or []]
+		if "Ready" in rounds:
+			return "ready"
+		if table.get("bill_request") or (order or {}).get("status") == "Billed":
+			return "bill"
+		if not order:
+			return "waiting"
+		return "cooking" if {"Confirmed", "Preparing"} & set(rounds) else "eating"
+
 	@classmethod
 	def get_dashboard_data(cls):
 		"""
@@ -3137,7 +3124,6 @@ class RestaurantStore:
 			if not (t.get("area") == "Room Service" or str(t.get("table_no", "")).startswith("Room "))
 		]
 		orders = data.get("orders", [])
-		hist = data.get("historical_summary", {})
 		bills = data.get("bills", [])
 
 		total_tables = len(tables)
@@ -3151,22 +3137,25 @@ class RestaurantStore:
 		occupancy_pct = f"{round((occupied_count / total_tables) * 100)}%" if total_tables else "0%"
 
 		# Operational Order & Revenue Metrics derived 100% from shared orders & bills
-		total_orders_count = len(orders)
+		now_dt = frappe.utils.now_datetime()
+		today = now_dt.strftime("%Y-%m-%d")
+		orders_today = [o for o in orders if str(o.get("created_at") or "")[:10] == today]
+		total_orders_count = len(orders_today)
 		active_statuses = ["Confirmed", "Preparing", "Ready", "Served"]
 		active_orders_count = sum(1 for o in orders if o.get("status") in active_statuses)
 		pending_kitchen_statuses = ["Confirmed", "Preparing"]
 		pending_kitchen_count = sum(1 for o in orders if o.get("status") in pending_kitchen_statuses)
 
 		completed_statuses = ["Served", "Billed", "Paid"]
-		completed_orders_count = sum(1 for o in orders if o.get("status") in completed_statuses)
+		completed_orders_count = sum(1 for o in orders_today if o.get("status") in completed_statuses)
 
-		paid_bills_count = sum(1 for b in bills if b.get("payment_status") == "Paid")
-		pending_bills_count = sum(1 for b in bills if b.get("payment_status") != "Paid")
-		paid_bills_revenue = sum(b.get("total", 0) for b in bills if b.get("payment_status") == "Paid")
-
-		paid_order_ids_in_bills = {b.get("order_id") for b in bills if b.get("payment_status") == "Paid"}
-		paid_orders_revenue = sum(o.get("total", 0) for o in orders if o.get("payment_status") == "Paid" and o.get("order_id") not in paid_order_ids_in_bills)
-		today_revenue = paid_bills_revenue + paid_orders_revenue
+		revenue_by_day = {}
+		for b in bills:
+			if b.get("payment_status") == "Paid":
+				revenue_by_day[bill_day(b)] = revenue_by_day.get(bill_day(b), 0) + net_total(b)
+		paid_bills_count = sum(1 for b in bills if b.get("payment_status") == "Paid" and bill_day(b) == today)
+		pending_bills_count = sum(1 for b in bills if b.get("payment_status") != "Paid" and b.get("status") != "Cancelled")
+		today_revenue = round(revenue_by_day.get(today, 0), 2)
 
 		# Live Kitchen Queue: orders currently in Confirmed or Preparing status
 		kitchen_queue = []
@@ -3182,18 +3171,17 @@ class RestaurantStore:
 					"items_count": sum(it.get("qty", 1) for it in o.get("items", [])),
 					"items_summary": ", ".join(items_list),
 					"items": items_list,
-					"time_ago": o.get("time_ago", "Recently"),
-					"elapsed_mins": o.get("elapsed_mins", 10),
+					"time_ago": time_ago(o),
+					"elapsed_mins": time_ago(o, minutes=True),
 					"badge_class": o.get("badge_class", "badge-preparing"),
 				})
 
-		# Weekly Sales Analytics: Previous 6 days (Mon-Sat) historical baseline + Today's live revenue
-		raw_base_weekly = hist.get("base_weekly_sales") if isinstance(hist, dict) else None
-		base_weekly = list(raw_base_weekly) if raw_base_weekly else [0, 0, 0, 0, 0, 0]
-		weekly_values = base_weekly + [today_revenue]
+		# Weekly Sales Analytics: revenue actually collected on each of the last 7 days
+		week = [now_dt - datetime.timedelta(days=n) for n in range(6, -1, -1)]
+		weekly_values = [round(revenue_by_day.get(d.strftime("%Y-%m-%d"), 0), 2) for d in week]
 		weekly_total = sum(weekly_values)
 
-		yesterday_base = float(base_weekly[-1]) if (base_weekly and base_weekly[-1] is not None) else 0.0
+		yesterday_base = float(weekly_values[-2])
 		today_revenue_val = float(today_revenue) if today_revenue is not None else 0.0
 
 		if yesterday_base > 0:
@@ -3214,7 +3202,7 @@ class RestaurantStore:
 			if order.get("status") == "Cancelled":
 				continue
 			for item in order.get("items", []):
-				name = item.get("name")
+				name = item.get("dish") or item.get("name")
 				qty = int(item.get("qty", 1))
 				amt = item.get("amount", item.get("price", 0) * qty)
 				total_items_ordered += qty
@@ -3225,6 +3213,7 @@ class RestaurantStore:
 					)
 					dishes_tally[name] = {
 						"category": menu_item.get("category", "Main Course"),
+						"image": menu_item.get("image", ""),
 						"orders": 0,
 						"revenue": 0,
 					}
@@ -3240,9 +3229,10 @@ class RestaurantStore:
 				"rank": rank,
 				"name": dish_name,
 				"category": dish_info.get("category", "Main Course"),
+				"image": dish_info.get("image", ""),
 				"orders": dish_info.get("orders", 0),
 				"revenue": dish_info.get("revenue", 0),
-				"formatted_revenue": f"₹{dish_info.get('revenue', 0):,}",
+				"formatted_revenue": money(dish_info.get('revenue', 0)),
 				"share_percentage": share,
 			})
 			rank += 1
@@ -3310,16 +3300,56 @@ class RestaurantStore:
 				"customer_mobile": o.get("customer_mobile", ""),
 				"items": sum(it.get("qty", 1) for it in o.get("items", [])),
 				"amount": o.get("total"),
-				"formatted_amount": o.get("formatted_amount", f"₹{o.get('total', 0):,}"),
+				"formatted_amount": o.get("formatted_amount", money(o.get('total', 0))),
 				"status": o.get("status"),
 				"payment_status": o.get("payment_status", "Unpaid"),
 				"badge_class": o.get("badge_class", "badge-preparing"),
-				"time_ago": o.get("time_ago", "Recently"),
+				"time_ago": time_ago(o),
 			})
 
-		restaurant_info = cls.get_restaurant_info()
-		restaurant_info["location"] = "Nagarbhavi, Bengaluru, Karnataka"
-		restaurant_info["subtitle"] = "Restaurant Management Dashboard"
+		restaurant_info = dict(cls.get_restaurant_info())
+
+		# Value of the orders placed in each hour of today, across the whole service
+		by_hour = {}
+		for o in orders_today:
+			if o.get("status") != "Cancelled":
+				hour = int(str(o["created_at"])[11:13])
+				by_hour[hour] = by_hour.get(hour, 0) + (o.get("total") or 0)
+		first_hour = min([*by_hour, now_dt.hour])
+		hours = [
+			{"label": datetime.time(h).strftime("%I %p").lstrip("0"), "value": round(by_hour.get(h, 0), 2), "now": h == now_dt.hour, "later": h > now_dt.hour}
+			for h in range(min(first_hour, 11), max([*by_hour, now_dt.hour, 22]) + 1)
+		]
+
+		# Where today's orders are, from the first tap to the paid bill
+		at = lambda *statuses: sum(1 for o in orders_today if o.get("status") in statuses)
+		flow = {
+			"new": at("Confirmed"), "cooking": at("Preparing"), "ready": at("Ready"),
+			"served": at("Served", "Billed"), "paid": paid_bills_count,
+		}
+		payments = {}
+		for b in bills:
+			if b.get("payment_status") == "Paid" and bill_day(b) == today:
+				shares = b.get("payments") or [{"method": b.get("payment_method") or "Cash", "amount": b.get("total") or 0}]
+				for share in shares:
+					payments[share["method"]] = round(payments.get(share["method"], 0) + share["amount"], 2)
+
+		# Photos for the dishes nobody has ordered yet, so a quiet day still shows the menu
+		more_dishes = [
+			{"name": m.get("name"), "category": m.get("category"), "image": m.get("image"), "price": m.get("price")}
+			for m in data.get("menu_items", [])
+			if m.get("image") and m.get("available", True) and m.get("name") not in dishes_tally
+		][:5]
+
+		orders_by_id = {o.get("order_id"): o for o in orders}
+		live_tables = [
+			{
+				"table_no": t.get("table_no"), "area": t.get("area"), "stage": cls.table_stage(t, orders_by_id.get(t.get("order_id"))),
+				"customer": t.get("customer") or "", "seated_at": t.get("seated_at") or "",
+				"total": (orders_by_id.get(t.get("order_id")) or {}).get("total") or 0,
+			}
+			for t in tables
+		]
 
 		# Active customer service alerts across all tables (waiter calls & bill requests)
 		alerts = []
@@ -3356,7 +3386,7 @@ class RestaurantStore:
 			"alerts": alerts,
 			"kpis": {
 				"today_revenue": today_revenue,
-				"formatted_revenue": f"₹{int(today_revenue):,}" if today_revenue == int(today_revenue) else f"₹{today_revenue:,.2f}",
+				"formatted_revenue": money(int(today_revenue)) if today_revenue == int(today_revenue) else f"₹{today_revenue:,.2f}",
 				"revenue_growth": revenue_growth,
 				"today_orders": total_orders_count,
 				"total_orders": total_orders_count,
@@ -3373,7 +3403,7 @@ class RestaurantStore:
 				"avg_prep_time": cls.get_average_prep_time(orders),
 			},
 			"sales_analytics": {
-				"labels": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+				"labels": [d.strftime("%a") for d in week],
 				"datasets": [
 					{
 						"name": _("Daily Revenue"),
@@ -3381,7 +3411,7 @@ class RestaurantStore:
 					}
 				],
 				"total_weekly_revenue": weekly_total,
-				"formatted_weekly_revenue": f"₹{int(weekly_total):,}" if weekly_total == int(weekly_total) else f"₹{weekly_total:,.2f}",
+				"formatted_weekly_revenue": money(int(weekly_total)) if weekly_total == int(weekly_total) else f"₹{weekly_total:,.2f}",
 			},
 			"popular_dishes": popular_dishes,
 			"kitchen_queue": kitchen_queue,
@@ -3394,6 +3424,11 @@ class RestaurantStore:
 				"zones": zones_list,
 			},
 			"recent_orders": recent_orders,
+			"hours": hours,
+			"live_tables": live_tables,
+			"flow": flow,
+			"payments": payments,
+			"more_dishes": more_dishes,
 		}
 
 	# =========================================================================
@@ -3428,7 +3463,7 @@ class RestaurantStore:
 
 		for item in menu_items:
 			it = copy.deepcopy(item)
-			it["formatted_price"] = f"₹{it.get('price', 0):,}"
+			it["formatted_price"] = money(it.get('price', 0))
 
 			recipe = it.get("recipe", {})
 			ingredients_list = []
@@ -3518,6 +3553,7 @@ class RestaurantStore:
 		}
 
 	@classmethod
+	@store_locked
 	def toggle_menu_item_availability(cls, item_id, available=None):
 		"""
 		Enables or disables item availability. Changes persist in RestaurantStore.
@@ -3536,6 +3572,7 @@ class RestaurantStore:
 		return item
 
 	@classmethod
+	@store_locked
 	def save_menu_item(
 		cls,
 		item_id=None,
@@ -3547,6 +3584,8 @@ class RestaurantStore:
 		recipe=None,
 		available=True,
 		image=None,
+		portions=None,
+		addons=None,
 	):
 		"""
 		Adds a new menu item or updates an existing item.
@@ -3556,11 +3595,17 @@ class RestaurantStore:
 			frappe.throw(_("Menu item name is required"))
 
 		try:
-			price = float(price)
+			price = number(price)
 			if price <= 0:
 				frappe.throw(_("Price must be greater than zero"))
 		except (ValueError, TypeError):
 			frappe.throw(_("Valid price is required"))
+
+		options = {}
+		if portions is not None:
+			options["portions"] = cls.clean_options(portions, "portion")
+		if addons is not None:
+			options["addons"] = cls.clean_options(addons, "addon")
 
 		data = cls.get_data()
 		menu_items = data.setdefault("menu_items", [])
@@ -3572,7 +3617,7 @@ class RestaurantStore:
 			for ing_name, qty in recipe.items():
 				if ing_name in inv_names:
 					try:
-						qty_val = float(qty)
+						qty_val = number(qty)
 						if qty_val > 0:
 							clean_recipe[ing_name] = round(qty_val, 3)
 					except (ValueError, TypeError):
@@ -3586,15 +3631,17 @@ class RestaurantStore:
 			if not target:
 				frappe.throw(_("Menu item {0} not found").format(item_id))
 
-			target["name"] = name.strip()
+			target["name"] = clean_text(name)
 			target["category"] = category
-			target["price"] = int(price)
+			target["price"] = rupees(price)
 			target["is_veg"] = bool(is_veg)
-			target["description"] = description.strip()
-			target["recipe"] = clean_recipe
+			target["description"] = clean_text(description)
+			if not target.get("recipe_details"):  # otherwise the Recipes tab owns the recipe
+				target["recipe"] = clean_recipe
 			target["available"] = bool(available)
 			if clean_image is not None:
 				target["image"] = clean_image
+			target.update(options)
 			res_item = target
 		else:
 			# Generate next stable ITEM-XXX id
@@ -3608,15 +3655,31 @@ class RestaurantStore:
 
 			res_item = {
 				"item_id": new_id,
-				"name": name.strip(),
+				"name": clean_text(name),
 				"category": category,
-				"price": int(price),
+				"price": rupees(price),
 				"is_veg": bool(is_veg),
 				"image": clean_image if clean_image is not None else "",
-				"description": description.strip(),
+				"description": clean_text(description),
 				"recipe": clean_recipe,
 				"available": bool(available),
+				**options,
 			}
+			if clean_recipe:
+				stock = {i["name"]: i for i in data.get("inventory", [])}
+				res_item["recipe_details"] = {
+					"status": "Approved", "is_unverified": False, "wastage_pct": 0.0,
+					"portions": {"Regular": {
+						"portion_name": "Regular", "is_default": True, "wastage_pct": 0.0,
+						"ingredients": [
+							{
+								"ingredient_name": n, "inventory_item_code": stock[n].get("item_code", ""), "inventory_item_name": n,
+								"quantity": q, "unit": stock[n].get("unit", "kg"), "wastage_pct": 0.0, "is_mapped": True,
+							}
+							for n, q in clean_recipe.items()
+						],
+					}},
+				}
 			menu_items.append(res_item)
 
 		cls.save_data(data)
@@ -3681,6 +3744,7 @@ class RestaurantStore:
 		}
 
 	@classmethod
+	@store_locked
 	def save_dish_recipe_definition(cls, item_id, recipe_data, approve=False):
 		"""
 		Saves portions, ingredients, units, wastage_pct and recipe status for a dish.
@@ -3806,6 +3870,7 @@ class RestaurantStore:
 		return target
 
 	@classmethod
+	@store_locked
 	def approve_dish_recipe(cls, item_id):
 		"""
 		Approves recipe for a dish, validating ingredients and enabling inventory consumption.
@@ -3898,7 +3963,7 @@ class RestaurantStore:
 				"name": it.get("name"),
 				"category": it.get("category"),
 				"price": it.get("price"),
-				"formatted_price": f"₹{it.get('price', 0):,}",
+				"formatted_price": money(it.get('price', 0)),
 				"is_veg": it.get("is_veg"),
 				"image": it.get("image"),
 				"description": it.get("description"),
@@ -3987,6 +4052,7 @@ class RestaurantStore:
 	# Order Management (Strict Menu, Table & Inventory Integration)
 	# =========================================================================
 	@classmethod
+	@store_locked
 	def create_order(
 		cls,
 		table_no,
@@ -3996,6 +4062,8 @@ class RestaurantStore:
 		initial_status="Confirmed",
 		customer_mobile="",
 		customer_id="",
+		service_type=None,
+		details=None,
 	):
 		"""
 		Creates a new restaurant order using current menu item IDs and prices.
@@ -4008,10 +4076,22 @@ class RestaurantStore:
 		- Table is updated to Occupied with active order reference.
 		- Links order and table to central customer registry.
 		"""
+		customer = clean_text(customer)
+		notes = clean_text(notes)
 		data = cls.get_data()
 		menu = {it["item_id"]: it for it in data.get("menu_items", [])}
 
-		table = next((t for t in data.get("tables", []) if t["table_no"] == table_no), None)
+		slot_details = {}
+		if service_type in OFF_PREMISE:
+			if customer_mobile:
+				customer_mobile = cls.normalize_and_validate_mobile(customer_mobile)
+			table, slot_details = cls.off_premise_slot(data, service_type, details, customer_mobile)
+			table_no = table["table_no"]
+		else:
+			table = next((t for t in data.get("tables", []) if t["table_no"] == table_no), None)
+			if table and table.get("merged_into"):
+				table_no = table["merged_into"]
+				table = next(t for t in data["tables"] if t["table_no"] == table_no)
 		if not table:
 			if str(table_no).startswith("Room") or cls.get_active_room_reservation(table_no):
 				clean_no = str(table_no).replace("Room", "").replace("room", "").strip()
@@ -4047,7 +4127,7 @@ class RestaurantStore:
 				table["status"] = "Available"
 				table["order_id"] = None
 				table["order_status"] = None
-			else:
+			elif existing_tbl_order and existing_tbl_order.get("status") not in ("Paid", "Cancelled"):
 				frappe.throw(
 					_("Table {0} already has an active order ({1}) and is currently occupied.").format(
 						table_no, table["order_id"]
@@ -4068,70 +4148,27 @@ class RestaurantStore:
 			customer = cust["name"]
 			customer_id = cust["customer_id"]
 			customer_mobile = cust["mobile"]
-		elif customer:
-			for c in data.get("customers", []):
-				if isinstance(c, dict) and c.get("name").strip().lower() == customer.strip().lower():
-					customer_id = c.get("customer_id", "")
-					customer_mobile = c.get("mobile", "")
-					break
 
 		if not items:
 			frappe.throw(_("Order must contain at least one valid item"))
 
 		order_items = []
-		subtotal = 0
-		inv_map = {inv["name"]: inv for inv in data.get("inventory", [])}
-
-		# Pre-validation & Recipe Stock Verification across all items
-		ingredient_needs = {}
-
 		for it in items:
-			item_id = it.get("item_id")
-			try:
-				qty = int(it.get("qty") or it.get("quantity") or 1)
-			except (ValueError, TypeError):
-				qty = 1
-			if qty <= 0:
-				frappe.throw(_("Item quantity must be greater than zero"))
-
-			menu_item = menu.get(item_id)
+			menu_item = menu.get(it.get("item_id"))
 			if not menu_item:
-				frappe.throw(_("Menu item with ID {0} does not exist").format(item_id))
+				frappe.throw(_("Menu item with ID {0} does not exist").format(it.get("item_id")))
 
 			# Critical Integration Check: Unavailable items cannot be ordered!
 			if not menu_item.get("available", True):
 				frappe.throw(
 					_("Item '{0}' ({1}) is currently marked unavailable and cannot be ordered.").format(
-						menu_item["name"], item_id
+						menu_item["name"], it.get("item_id")
 					)
 				)
-
-			# Tally ingredient requirements for stock check
-			recipe = menu_item.get("recipe", {})
-			for ing_name, per_unit_qty in recipe.items():
-				total_req = round(per_unit_qty * qty, 3)
-				ingredient_needs[ing_name] = ingredient_needs.get(ing_name, 0.0) + total_req
-
-			amt = menu_item["price"] * qty
-			subtotal += amt
-			item_note = it.get("notes") or it.get("special_instructions") or ""
-			item_dict = {
-				"item_id": item_id,
-				"name": menu_item["name"],
-				"qty": qty,
-				"price": menu_item["price"],
-				"amount": amt,
-				"round": 1,
-			}
-			if item_note:
-				item_dict["notes"] = item_note
-			order_items.append(item_dict)
+			order_items.append(cls.price_line(menu_item, it, 1))
 
 		# Check stock availability using recipe validator
 		cls.validate_order_ingredients(data, order_items)
-
-		tax = round(subtotal * 0.05)
-		total = subtotal + tax
 
 		# Deterministic sequential order ID generation (ORD-2026-XXXX)
 		# Ensures order numbering never reuses IDs referenced in stock movement history or prior orders
@@ -4142,16 +4179,16 @@ class RestaurantStore:
 			except (ValueError, TypeError):
 				pass
 		for o in data.get("orders", []):
-			m = re.search(r"ORD-2026-(\d+)", o.get("order_id", ""))
+			m = re.search(r"ORD-\d{4}-(\d+)", o.get("order_id", ""))
 			if m:
 				existing_order_nums.append(int(m.group(1)))
 		for m_rec in data.get("stock_movements", []):
-			m = re.search(r"ORD-2026-(\d+)", str(m_rec.get("reference", "")))
+			m = re.search(r"ORD-\d{4}-(\d+)", str(m_rec.get("reference", "")))
 			if m:
 				existing_order_nums.append(int(m.group(1)))
 		next_num = max(existing_order_nums, default=157) + 1
 		data["last_order_seq"] = next_num
-		order_id = f"ORD-2026-{next_num:04d}"
+		order_id = f"ORD-{frappe.utils.now_datetime().year}-{next_num:04d}"
 
 		status_badge_map = {
 			"Confirmed": "badge-info",
@@ -4177,20 +4214,15 @@ class RestaurantStore:
 			"customer_id": customer_id or "",
 			"customer_mobile": customer_mobile or "",
 			"items": order_items,
-			"subtotal": subtotal,
-			"tax": tax,
-			"total": total,
-			"formatted_amount": f"₹{total:,}",
 			"status": st,
 			"badge_class": status_badge_map.get(st, "badge-info"),
 			"created_at": created_at_str,
 			"created_time_str": created_time_str,
 			"time_ago": "Just now",
 			"inventory_deducted": False,
-			"service_type": "Room Service" if (str(table_no).startswith("Room") or table.get("service_type") == "Room Service") else "Dine-in",
+			**slot_details,
+			"service_type": service_type if service_type in OFF_PREMISE else "Room Service" if (str(table_no).startswith("Room") or table.get("service_type") == "Room Service") else "Dine-in",
 			"room": str(table_no).replace("Room", "").strip() if (str(table_no).startswith("Room") or table.get("service_type") == "Room Service") else "",
-			"payment_method": "Room Transfer" if (str(table_no).startswith("Room") or table.get("service_type") == "Room Service") else "",
-			"payment_status": "Pending",
 			"payment_status": "Unpaid",
 			"payment_method": "",
 			"notes": notes or "",
@@ -4208,13 +4240,28 @@ class RestaurantStore:
 			],
 		}
 
+		cls.reprice(order)
+
 		# Deduct kitchen stock if order starts directly in Preparing, Ready, Served, Billed or Paid
 		if st in ["Preparing", "Ready", "Served", "Billed", "Paid"]:
 			cls._deduct_inventory_for_order(data, order, batch_id=f"{order_id}-R1")
 
 		data.setdefault("orders", []).insert(0, order)
+		if is_off_premise(order):
+			cls.save_data(data)
+			return order
 
 		# Associate order with table and set status to Occupied
+		if table.get("status") != "Occupied" and order["service_type"] == "Dine-in":
+			table.update({
+				"guests": table.get("guests") or table.get("capacity", 2),
+				"seated_time": "Just now",
+				"seated_at": created_at_str,
+				"visit_id": f"VIS-{now_dt.strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(2).upper()}",
+				"visit_code": f"{secrets.randbelow(9000) + 1000}",
+				"current_booking_ref": "", "reservation_id": "", "reservation_time": "",
+				"waiter_request": None, "bill_request": None,
+			})
 		table["status"] = "Occupied"
 		table["customer"] = order["customer"]
 		table["customer_id"] = order.get("customer_id", "")
@@ -4223,12 +4270,13 @@ class RestaurantStore:
 		table["order_amount"] = order["formatted_amount"]
 		table["order_status"] = order["status"]
 		table["seated_time"] = table.get("seated_time") or "Just now"
-		table["notes"] = notes or ""
+		table["notes"] = notes or table.get("notes") or ""
 
 		cls.save_data(data)
 		return order
 
 	@classmethod
+	@store_locked
 	def add_items_to_order(cls, order_id=None, table_no=None, items=None, notes=""):
 		"""
 		Appends additional dishes to an active order (Incremental Ordering).
@@ -4242,6 +4290,7 @@ class RestaurantStore:
 		- Synchronizes existing bill if already generated pre-payment.
 		- Prohibits adding items to Paid or Cancelled orders.
 		"""
+		notes = clean_text(notes)
 		data = cls.get_data()
 		orders = data.get("orders", [])
 
@@ -4269,7 +4318,6 @@ class RestaurantStore:
 			frappe.throw(_("Please select at least one dish to add."))
 
 		menu = {it["item_id"]: it for it in data.get("menu_items", [])}
-		inv_map = {inv["name"]: inv for inv in data.get("inventory", [])}
 
 		# Ensure batches structure exists on target_order
 		batches = target_order.setdefault("batches", [])
@@ -4288,47 +4336,19 @@ class RestaurantStore:
 		round_num = len(batches) + 1
 		batch_id = f"{target_order['order_id']}-R{round_num}"
 
-		ingredient_needs = {}
 		new_order_items = []
-
 		for it in items:
-			item_id = it.get("item_id")
-			try:
-				qty = int(it.get("qty") or it.get("quantity") or 1)
-			except (ValueError, TypeError):
-				qty = 1
-			if qty <= 0:
-				frappe.throw(_("Item quantity must be greater than zero."))
-
-			menu_item = menu.get(item_id)
+			menu_item = menu.get(it.get("item_id"))
 			if not menu_item:
-				frappe.throw(_("Menu item with ID {0} does not exist.").format(item_id))
+				frappe.throw(_("Menu item with ID {0} does not exist.").format(it.get("item_id")))
 
 			if not menu_item.get("available", True):
 				frappe.throw(
 					_("Item '{0}' ({1}) is currently marked unavailable and cannot be ordered.").format(
-						menu_item["name"], item_id
+						menu_item["name"], it.get("item_id")
 					)
 				)
-
-			recipe = menu_item.get("recipe", {})
-			for ing_name, per_unit_qty in recipe.items():
-				total_req = round(per_unit_qty * qty, 3)
-				ingredient_needs[ing_name] = ingredient_needs.get(ing_name, 0.0) + total_req
-
-			amt = menu_item["price"] * qty
-			item_note = it.get("notes") or it.get("special_instructions") or ""
-			item_dict = {
-				"item_id": item_id,
-				"name": menu_item["name"],
-				"qty": qty,
-				"price": menu_item["price"],
-				"amount": amt,
-				"round": round_num,
-			}
-			if item_note:
-				item_dict["notes"] = item_note
-			new_order_items.append(item_dict)
+			new_order_items.append(cls.price_line(menu_item, it, round_num))
 
 		# Check stock availability for new items only
 		cls.validate_order_ingredients(data, new_order_items)
@@ -4352,32 +4372,9 @@ class RestaurantStore:
 		}
 		batches.append(new_batch)
 
-		# Merge new items into order items by (item_id, notes) so quantities aggregate properly
-		existing_items = target_order.setdefault("items", [])
-		for new_it in new_order_items:
-			matched = next(
-				(
-					ex for ex in existing_items
-					if ex.get("item_id") == new_it.get("item_id")
-					and (ex.get("notes") or "") == (new_it.get("notes") or "")
-				),
-				None,
-			)
-			if matched:
-				matched["qty"] = int(matched.get("qty", 1)) + int(new_it.get("qty", 1))
-				matched["amount"] = int(matched.get("amount", 0)) + int(new_it.get("amount", 0))
-			else:
-				existing_items.append(new_it)
-
-		# Recalculate totals across all items
-		subtotal = sum(int(it.get("amount", it.get("qty", 1) * it.get("price", 0))) for it in target_order["items"])
-		tax = round(subtotal * 0.05)
-		total = subtotal + tax
-
-		target_order["subtotal"] = subtotal
-		target_order["tax"] = tax
-		target_order["total"] = total
-		target_order["formatted_amount"] = f"₹{total:,}"
+		cls.add_lines(target_order.setdefault("items", []), new_order_items)
+		bill = next((b for b in data.get("bills", []) if b.get("order_id") == target_order["order_id"]), None)
+		cls.reprice(target_order, bill)
 
 		# If overall order was Served or Billed, reset status to Preparing since new batch is cooking
 		if target_order.get("status") in ["Served", "Billed"]:
@@ -4389,39 +4386,6 @@ class RestaurantStore:
 		if table:
 			table["order_amount"] = target_order["formatted_amount"]
 			table["order_status"] = target_order["status"]
-
-		# If bill exists, update bill records in sync
-		bills = data.get("bills", [])
-		bill = next((b for b in bills if b.get("order_id") == target_order["order_id"]), None)
-		if bill and bill.get("payment_status") != "Paid":
-			bill_subtotal = subtotal
-			bill_tax = round(bill_subtotal * 0.05, 2)
-			bill_cgst = round(bill_tax / 2.0, 2)
-			bill_sgst = round(bill_tax - bill_cgst, 2)
-			bill_total = round(bill_subtotal + bill_tax, 2)
-			bill["items"] = [
-				{
-					"item_id": it.get("item_id"),
-					"name": it.get("name"),
-					"qty": int(it.get("qty", 1)),
-					"price": int(it.get("price", 0)),
-					"amount": int(it.get("qty", 1)) * int(it.get("price", 0)),
-					"formatted_price": f"₹{int(it.get('price', 0)):,}",
-					"formatted_amount": f"₹{int(it.get('qty', 1)) * int(it.get('price', 0)):,}",
-					"round": it.get("round", 1),
-				}
-				for it in target_order["items"]
-			]
-			bill["subtotal"] = bill_subtotal
-			bill["formatted_subtotal"] = f"₹{bill_subtotal:,}"
-			bill["cgst"] = bill_cgst
-			bill["formatted_cgst"] = f"₹{bill_cgst:,}"
-			bill["sgst"] = bill_sgst
-			bill["formatted_sgst"] = f"₹{bill_sgst:,}"
-			bill["tax"] = bill_tax
-			bill["formatted_tax"] = f"₹{bill_tax:,}"
-			bill["total"] = bill_total
-			bill["formatted_total"] = f"₹{bill_total:,}"
 
 		cls.save_data(data)
 		return {
@@ -4456,7 +4420,8 @@ class RestaurantStore:
 		active_count = sum(1 for o in all_orders if o.get("status") in active_statuses)
 		pending_kitchen_count = sum(1 for o in all_orders if o.get("status") in pending_kitchen_statuses)
 		paid_count = sum(1 for o in all_orders if o.get("payment_status") == "Paid")
-		today_revenue = sum(o.get("total", 0) for o in all_orders if o.get("payment_status") == "Paid")
+		today = frappe.utils.now_datetime().strftime("%Y-%m-%d")
+		today_revenue = sum(net_total(b) for b in data.get("bills", []) if b.get("payment_status") == "Paid" and bill_day(b) == today)
 
 		standard_statuses = ["All", "Confirmed", "Preparing", "Ready", "Served", "Billed", "Paid", "Cancelled"]
 		status_counts = [{"name": "All", "count": len(all_orders)}]
@@ -4464,7 +4429,7 @@ class RestaurantStore:
 			cnt = sum(1 for o in all_orders if o.get("status") == s)
 			status_counts.append({"name": s, "count": cnt})
 
-		areas = ["All Areas", "Main Dining Hall", "Garden Patio", "Rooftop Terrace"]
+		areas = ["All Areas", "Main Dining Hall", "Garden Patio", "Rooftop Terrace", "Takeaway", "Delivery"]
 
 		filtered_orders = []
 		for o in all_orders:
@@ -4482,6 +4447,7 @@ class RestaurantStore:
 					continue
 
 			ord_copy = copy.deepcopy(o)
+			ord_copy["time_ago"] = time_ago(o)
 			curr_st = ord_copy.get("status")
 			valid_transitions = []
 			if curr_st == "Confirmed":
@@ -4519,9 +4485,9 @@ class RestaurantStore:
 			"orders": filtered_orders,
 			"summary": {
 				"active_orders": active_count,
-				"today_orders": len(all_orders),
+				"today_orders": sum(1 for o in all_orders if str(o.get("created_at") or "")[:10] == today),
 				"pending_kitchen": pending_kitchen_count,
-				"today_revenue": f"₹{today_revenue:,}",
+				"today_revenue": money(today_revenue),
 				"paid_orders": paid_count,
 			},
 			"status_counts": status_counts,
@@ -4543,6 +4509,7 @@ class RestaurantStore:
 		return order
 
 	@classmethod
+	@store_locked
 	def update_order_status(cls, order_id, new_status, reason=""):
 		"""
 		Unified lifecycle status updater across Order Management, KDS, and Billing.
@@ -4567,6 +4534,18 @@ class RestaurantStore:
 			frappe.throw(_("Invalid order status: {0}").format(new_status))
 
 		old_status = order.get("status")
+		if new_status == old_status:
+			return order
+		if old_status in ("Paid", "Cancelled") or order.get("payment_status") in ("Paid", "Charged to Room"):
+			frappe.throw(_("Order {0} is already closed ({1}) and cannot be changed.").format(order_id, old_status))
+		if new_status == "Paid":
+			frappe.throw(_("Record the payment in Billing & Payments to mark order {0} as paid.").format(order_id))
+		if new_status == "Billed":
+			cls.generate_bill(order_id)
+			return cls.get_order_details(order_id)
+		if new_status in KITCHEN_STAGES:
+			return cls.update_kitchen_status(order_id, new_status)
+
 		order["status"] = new_status
 		order["badge_class"] = status_badge_map.get(new_status, "badge-neutral")
 
@@ -4576,7 +4555,7 @@ class RestaurantStore:
 		if new_status == "Cancelled" and old_status != "Cancelled":
 			# Safe inventory reversal
 			cls._reverse_inventory_for_order(data, order)
-			order["cancellation_reason"] = reason or "Cancelled by user"
+			order["cancellation_reason"] = clean_text(reason) or "Cancelled by user"
 			order["items"] = []
 			for b in order.get("batches", []):
 				b["status"] = "Cancelled"
@@ -4585,8 +4564,7 @@ class RestaurantStore:
 			order["cgst"] = 0
 			order["sgst"] = 0
 			order["total"] = 0
-			order["formatted_total"] = "₹0"
-			order["formatted_amount"] = "₹0"
+			cls.reprice(order)
 			bill = next((b for b in data.get("bills", []) if b.get("order_id") == order_id), None)
 			if bill and bill.get("payment_status") != "Paid":
 				bill["items"] = []
@@ -4605,17 +4583,6 @@ class RestaurantStore:
 			if table and table.get("order_id") == order_id:
 				cls.release_table(table_no)
 			return order
-
-		elif new_status == "Paid":
-			order["payment_status"] = "Paid"
-			# Save before release_table(), which reloads the store from disk
-			cls.save_data(data)
-			if table and table.get("order_id") == order_id:
-				cls.release_table(table_no)
-			return order
-
-		elif new_status == "Billed":
-			order["status"] = "Billed"
 
 		cls.save_data(data)
 		return order
@@ -4690,6 +4657,8 @@ class RestaurantStore:
 							"display_order_id": f"{o['order_id']} • Round {b.get('round', 1)}",
 							"table_no": o["table_no"],
 							"area": o.get("area", "Main Dining Hall"),
+							"service_type": o.get("service_type") or "Dine-in",
+							"pickup_time": o.get("pickup_time", ""),
 							"customer": o.get("customer", "Guest"),
 							"customer_id": o.get("customer_id", ""),
 							"customer_mobile": o.get("customer_mobile", ""),
@@ -4828,7 +4797,11 @@ class RestaurantStore:
 		confirmed_tickets = [t for t in active_tickets if t.get("status") == "Confirmed"]
 		preparing_tickets = [t for t in active_tickets if t.get("status") == "Preparing"]
 		ready_tickets = [t for t in active_tickets if t.get("status") == "Ready"]
-		served_today = [o for o in all_orders if o.get("status") in ["Served", "Billed", "Paid"]]
+		today = now.strftime("%Y-%m-%d")
+		served_today = [
+			o for o in all_orders
+			if o.get("status") in ["Served", "Billed", "Paid"] and str(o.get("created_at") or "")[:10] == today
+		]
 
 		filtered_active = []
 		for t in active_tickets:
@@ -4857,11 +4830,12 @@ class RestaurantStore:
 				"preparing": [t for t in filtered_active if t.get("status") == "Preparing"],
 				"ready": [t for t in filtered_active if t.get("status") == "Ready"],
 			},
-			"areas": ["All Areas", "Main Dining Hall", "Garden Patio", "Rooftop Terrace", "Room Service"],
+			"areas": ["All Areas", "Main Dining Hall", "Garden Patio", "Rooftop Terrace", "Takeaway", "Delivery", "Room Service"],
 			"server_time": frappe.utils.now(),
 		}
 
 	@classmethod
+	@store_locked
 	def update_kitchen_status(cls, order_id_or_batch_id=None, new_status=None, order_id=None, status=None):
 		order_id_or_batch_id = order_id_or_batch_id or order_id
 		new_status = new_status or status
@@ -4896,6 +4870,26 @@ class RestaurantStore:
 			"Cancelled": "badge-neutral",
 		}
 
+		if new_status not in KITCHEN_STAGES and new_status != "Cancelled":
+			frappe.throw(_("Invalid kitchen status: {0}").format(new_status))
+		prepaid = is_off_premise(target_order) and target_order.get("payment_status") == "Paid"
+		if prepaid and new_status == "Cancelled":
+			frappe.throw(_("Order {0} is already paid, so it cannot be cancelled here. Refund it in Billing.").format(target_order["order_id"]))
+		if (target_order.get("payment_status") in ("Paid", "Charged to Room") and not prepaid) or target_order.get("status") in ("Paid", "Cancelled"):
+			frappe.throw(_("Order {0} is already closed and cannot be changed in the kitchen.").format(target_order["order_id"]))
+
+		# A ticket only moves forward, so a stale screen or double tap cannot reopen it
+		current = (target_batch or target_order).get("status")
+		if target_batch and current == new_status:
+			return target_order
+		if current == "Cancelled" or (new_status == "Cancelled" and current in ("Served", "Delivered", "Billed")):
+			frappe.throw(_("This ticket is already {0}.").format(_(current)))
+		if current == "Billed":
+			frappe.throw(_("Order {0} is already billed.").format(target_order["order_id"]))
+		if new_status in KITCHEN_STAGES and current in KITCHEN_STAGES:
+			if KITCHEN_STAGES.index(new_status) < KITCHEN_STAGES.index(current):
+				frappe.throw(_("This ticket is already {0}.").format(_(current)))
+
 		# Handle kitchen food preparation stock deduction and cancellation reversal
 		if new_status in ["Preparing", "Ready", "Served", "Delivered"]:
 			if target_batch and not target_batch.get("inventory_deducted"):
@@ -4922,9 +4916,10 @@ class RestaurantStore:
 			if not active_b:
 				target_order["status"] = "Cancelled"
 				target_order["badge_class"] = status_badge_map["Cancelled"]
-			elif all(b.get("status") == "Served" for b in active_b):
-				target_order["status"] = "Served"
-				target_order["badge_class"] = status_badge_map["Served"]
+			elif all(b.get("status") in ("Served", "Delivered") for b in active_b):
+				done = "Delivered" if any(b.get("status") == "Delivered" for b in active_b) else "Served"
+				target_order["status"] = done
+				target_order["badge_class"] = status_badge_map.get(done, status_badge_map["Served"])
 			elif any(b.get("status") == "Ready" for b in active_b) and not any(b.get("status") in ["Confirmed", "Preparing"] for b in active_b):
 				target_order["status"] = "Ready"
 				target_order["badge_class"] = status_badge_map["Ready"]
@@ -4941,7 +4936,11 @@ class RestaurantStore:
 			target_order["status"] = new_status
 			target_order["badge_class"] = status_badge_map.get(new_status, "badge-info")
 			for b in target_order.get("batches", []):
-				b["status"] = new_status
+				behind = b.get("status") not in KITCHEN_STAGES or new_status not in KITCHEN_STAGES or (
+					KITCHEN_STAGES.index(b["status"]) < KITCHEN_STAGES.index(new_status)
+				)
+				if b.get("status") != "Cancelled" and behind:
+					b["status"] = new_status
 
 		# Recalculate order & unpaid bill totals when a batch or order is cancelled
 		if new_status == "Cancelled":
@@ -4954,49 +4953,19 @@ class RestaurantStore:
 			else:
 				target_order["items"] = []
 
-			new_subtotal = sum(float(it.get("amount", float(it.get("price", 0)) * int(it.get("qty", 1)))) for it in target_order["items"])
-			new_tax = round(new_subtotal * 0.05, 2)
-			new_cgst = round(new_tax / 2.0, 2)
-			new_sgst = round(new_tax - new_cgst, 2)
-			new_total = round(new_subtotal + new_tax, 2)
-
-			target_order["subtotal"] = new_subtotal
-			target_order["tax"] = new_tax
-			target_order["cgst"] = new_cgst
-			target_order["sgst"] = new_sgst
-			target_order["total"] = new_total
-			target_order["formatted_total"] = f"₹{new_total:,.2f}".rstrip("0").rstrip(".") if new_total % 1 else f"₹{int(new_total):,}"
-			target_order["formatted_amount"] = target_order["formatted_total"]
-
 			bill = next((b for b in data.get("bills", []) if b.get("order_id") == target_order.get("order_id")), None)
-			if bill and bill.get("payment_status") != "Paid":
-				bill["items"] = [
-					{
-						"item_id": it.get("item_id"),
-						"name": it.get("name"),
-						"qty": int(it.get("qty", 1)),
-						"price": int(it.get("price", 0)),
-						"amount": int(it.get("qty", 1)) * int(it.get("price", 0)),
-						"formatted_price": f"₹{int(it.get('price', 0)):,}",
-						"formatted_amount": f"₹{int(it.get('qty', 1)) * int(it.get('price', 0)):,}",
-						"round": it.get("round", 1),
-					}
-					for it in target_order["items"]
-				]
-				bill["subtotal"] = new_subtotal
-				bill["formatted_subtotal"] = f"₹{new_subtotal:,}"
-				bill["cgst"] = new_cgst
-				bill["sgst"] = new_sgst
-				bill["tax"] = new_tax
-				bill["total"] = new_total
-				bill["grand_total"] = new_total
-				bill["formatted_total"] = target_order["formatted_total"]
-				bill["formatted_amount"] = target_order["formatted_total"]
-				if not target_order["items"]:
-					bill["status"] = "Cancelled"
+			cls.reprice(target_order, bill)
+			if bill and bill.get("payment_status") != "Paid" and not target_order["items"]:
+				bill["status"] = "Cancelled"
+
+		if prepaid and target_order["status"] == "Served":
+			target_order["status"] = "Paid"
+			target_order["badge_class"] = status_badge_map["Paid"]
 
 		# Sync table order_status (and release dynamic Room Service table slot once delivered/cancelled)
-		table = next((t for t in data.get("tables", []) if t.get("order_id") == target_order.get("order_id")), None)
+		table = next(
+			(t for t in data.get("tables", []) if t.get("order_id") == target_order.get("order_id") and not t.get("merged_into")), None
+		)
 		if table:
 			table["order_status"] = target_order["status"]
 			if new_status == "Cancelled":
@@ -5005,18 +4974,15 @@ class RestaurantStore:
 			if is_room_slot and new_status in ["Served", "Delivered", "Cancelled"]:
 				table["status"] = "Available"
 				table["order_id"] = None
+			elif target_order["status"] == "Cancelled":
+				# The guests are still seated and may order again
+				table.update({"order_id": "", "order_amount": "", "order_status": "Awaiting Order", "bill_request": None})
 
 		cls.save_data(data)
 
-		if new_status in ["Served", "Delivered"]:
-			if target_order.get("service_type") == "Room Service" or target_order.get("area") == "Room Service" or target_order.get("reservation") or str(target_order.get("table_no", "")).startswith("Room"):
-				try:
-					post_res = cls.post_room_service_order_to_folio(target_order)
-					if isinstance(post_res, dict) and post_res.get("folio"):
-						target_order["posted_to_folio"] = True
-						target_order["folio"] = post_res["folio"]
-				except Exception as e:
-					frappe.log_error(f"Error posting room charge on {new_status}: {str(e)}")
+		# Room service goes on the hotel bill once every round has been delivered
+		if target_order["status"] in ("Served", "Delivered"):
+			cls.post_delivered_room_order(target_order)
 
 		return target_order
 
@@ -5056,6 +5022,7 @@ class RestaurantStore:
 		}
 
 	@classmethod
+	@store_locked
 	def generate_bill(cls, order_id):
 		"""
 		Generates a formal bill record for an eligible order in RestaurantStore.
@@ -5076,42 +5043,22 @@ class RestaurantStore:
 		# Check if bill already exists for this order
 		bills = data.setdefault("bills", [])
 		existing_bill = next((b for b in bills if b.get("order_id") == order_id), None)
-		if existing_bill:
+		if existing_bill and existing_bill.get("payment_status") == "Paid":
+			return existing_bill
+		if order.get("payment_status") == "Charged to Room":
+			frappe.throw(_("Order {0} was already charged to the guest's room.").format(order_id))
+		if existing_bill and (is_finished(order) or order.get("status") == "Billed" or is_off_premise(order)):
 			# Resync existing bill in case incremental items were added
-			subtotal = sum(int(it.get("amount", it.get("qty", 1) * it.get("price", 0))) for it in order.get("items", []))
-			tax = round(subtotal * 0.05, 2)
-			cgst = round(tax / 2.0, 2)
-			sgst = round(tax - cgst, 2)
-			total = round(subtotal + tax, 2)
-			existing_bill["subtotal"] = subtotal
-			existing_bill["formatted_subtotal"] = f"₹{subtotal:,}"
-			existing_bill["cgst"] = cgst
-			existing_bill["formatted_cgst"] = f"₹{cgst:,}"
-			existing_bill["sgst"] = sgst
-			existing_bill["formatted_sgst"] = f"₹{sgst:,}"
-			existing_bill["tax"] = tax
-			existing_bill["formatted_tax"] = f"₹{tax:,}"
-			existing_bill["total"] = total
-			existing_bill["formatted_total"] = f"₹{total:,}"
-			existing_bill["items"] = [
-				{
-					"item_id": it.get("item_id"),
-					"name": it.get("name"),
-					"qty": int(it.get("qty", 1)),
-					"price": int(it.get("price", 0)),
-					"amount": int(it.get("qty", 1)) * int(it.get("price", 0)),
-					"formatted_price": f"₹{int(it.get('price', 0)):,}",
-					"formatted_amount": f"₹{int(it.get('qty', 1)) * int(it.get('price', 0)):,}",
-					"round": it.get("round", 1),
-				}
-				for it in order.get("items", [])
-			]
+			cls.reprice(order, existing_bill)
+			order["bill_no"] = existing_bill["bill_no"]
+			if is_finished(order):
+				order.update({"status": "Billed", "badge_class": "badge-billed"})
 			cls.save_data(data)
 			return existing_bill
 
 		# Check order status - Only 'Served' orders can be billed
 		current_status = order.get("status")
-		if current_status != "Served":
+		if not is_finished(order) and not (is_off_premise(order) and current_status in ("Confirmed", "Preparing", "Ready")):
 			frappe.throw(
 				_("Only Served orders can be billed. Order {0} is currently '{1}'.").format(
 					order_id, current_status
@@ -5120,39 +5067,7 @@ class RestaurantStore:
 			)
 
 		# Generate unique bill number: BILL-2026-XXXX
-		existing_nums = []
-		for b in bills:
-			b_no = b.get("bill_no", "")
-			if b_no.startswith("BILL-2026-"):
-				try:
-					existing_nums.append(int(b_no.split("-")[-1]))
-				except ValueError:
-					pass
-		next_num = (max(existing_nums) + 1) if existing_nums else 1
-		bill_no = f"BILL-2026-{next_num:04d}"
-
-		# Calculate backend verified totals
-		subtotal = 0
-		bill_items = []
-		for it in order.get("items", []):
-			qty = int(it.get("qty", 1))
-			price = int(it.get("price", 0))
-			amount = qty * price
-			subtotal += amount
-			bill_items.append({
-				"item_id": it.get("item_id"),
-				"name": it.get("name"),
-				"qty": qty,
-				"price": price,
-				"amount": amount,
-				"formatted_price": f"₹{price:,}",
-				"formatted_amount": f"₹{amount:,}",
-			})
-
-		tax = round(subtotal * 0.05, 2)
-		cgst = round(tax / 2.0, 2)
-		sgst = round(tax - cgst, 2)
-		total = round(subtotal + tax, 2)
+		bill_no = next_number("BILL", (x.get("bill_no") for x in bills))
 
 		now_dt = frappe.utils.now_datetime()
 		bill_date = now_dt.strftime("%Y-%m-%d")
@@ -5169,17 +5084,8 @@ class RestaurantStore:
 			"bill_date": bill_date,
 			"bill_time": bill_time,
 			"created_at": now_dt.strftime("%Y-%m-%d %H:%M:%S"),
-			"items": bill_items,
-			"subtotal": subtotal,
-			"formatted_subtotal": f"₹{subtotal:,}",
-			"cgst": cgst,
-			"formatted_cgst": f"₹{cgst:,}",
-			"sgst": sgst,
-			"formatted_sgst": f"₹{sgst:,}",
-			"tax": tax,
-			"formatted_tax": f"₹{tax:,}",
-			"total": total,
-			"formatted_total": f"₹{total:,}",
+			"service_type": order.get("service_type") or "Dine-in",
+			"address": order.get("address", ""),
 			"payment_status": "Unpaid",
 			"payment_method": "",
 			"payment_reference": "",
@@ -5187,21 +5093,20 @@ class RestaurantStore:
 			"notes": order.get("notes", ""),
 		}
 
-		# Transition order status to 'Billed'
-		order["status"] = "Billed"
-		order["badge_class"] = "badge-billed"
+		# Takeaway and delivery can be paid before the food is ready, so their kitchen status is kept
+		if is_finished(order):
+			order["status"] = "Billed"
+			order["badge_class"] = "badge-billed"
 		order["bill_no"] = bill_no
-		order["subtotal"] = subtotal
-		order["tax"] = tax
-		order["total"] = total
-		order["formatted_amount"] = f"₹{total:,}"
+		cls.reprice(order, bill)
 
 		bills.append(bill)
 		cls.save_data(data)
 		return bill
 
 	@classmethod
-	def process_payment(cls, order_id_or_bill_no, payment_method="Cash", payment_reference="", discount=0):
+	@store_locked
+	def process_payment(cls, order_id_or_bill_no, payment_method="Cash", payment_reference="", discount=0, payments=None, room_stay=None):
 		"""
 		Records a payment against a bill or order.
 		Rules:
@@ -5215,6 +5120,7 @@ class RestaurantStore:
 		- Updates Dashboard revenue automatically.
 		- Preserves payment history.
 		- Does NOT deduct inventory.
+		- `room_stay` puts the whole bill on a checked-in hotel guest's bill instead of taking money.
 		"""
 		data = cls.get_data()
 		bills = data.setdefault("bills", [])
@@ -5230,10 +5136,18 @@ class RestaurantStore:
 
 		if not order and not bill:
 			frappe.throw(_("No bill or order found for identifier: {0}").format(order_id_or_bill_no))
+		if frappe.utils.flt(discount):
+			frappe.throw(_("Add the discount to the bill before taking the payment. Nothing was charged."))
+		if order and order.get("payment_status") == "Charged to Room":
+			frappe.throw(_("Order {0} was already charged to the guest's room.").format(order["order_id"]))
+		if order and bill and bill.get("payment_status") != "Paid" and not (is_finished(order) or order.get("status") == "Billed" or is_off_premise(order)):
+			frappe.throw(
+				_("Order {0} cannot be paid while it is '{1}'. Serve every round first.").format(order["order_id"], _(order.get("status")))
+			)
 
 		# If bill does not exist yet for this order, check if eligible and generate
 		if not bill and order:
-			if order.get("status") in ["Served", "Billed"]:
+			if is_finished(order) or (is_off_premise(order) and order.get("status") != "Cancelled"):
 				bill = cls.generate_bill(order.get("order_id"))
 				data = cls.get_data()
 				bills = data.get("bills", [])
@@ -5250,23 +5164,23 @@ class RestaurantStore:
 		if order and order.get("payment_status") == "Paid":
 			frappe.throw(_("Order {0} has already been paid.").format(order.get("order_id")), frappe.ValidationError)
 
-		# Validate payment method
-		valid_methods = {"cash": "Cash", "upi": "UPI", "card": "Card"}
-		raw_method = (payment_method or "").strip().lower()
-		norm_method = valid_methods.get(raw_method)
-		if not norm_method:
-			frappe.throw(
-				_("Invalid payment method '{0}'. Allowed methods: Cash, UPI, Card.").format(payment_method),
-				frappe.ValidationError
+		total = (bill or order).get("total", 0)
+		if room_stay:
+			if not order or not total:
+				frappe.throw(_("There is nothing to charge to the room."))
+			posted = cls.charge_folio(order, room_stay["reservation"], _("Restaurant {0}").format(order.get("table_no", "")))
+			order.update({"folio": posted["folio"], "folio_charge_id": posted["charge_name"], "charged_reservation": room_stay["reservation"]})
+			bill["folio"] = posted["folio"]
+			shares = [{
+				"method": ROOM, "amount": total, "label": "", "at": frappe.utils.now(), "by": frappe.session.user,
+				"reference": f"Room {room_stay['room_number']} · {room_stay['guest_name']}",
+			}]
+		else:
+			shares = cls.clean_payments(
+				payments or [{"method": payment_method, "amount": total, "reference": payment_reference}], total
 			)
-
-		# Validate reference
-		ref = (payment_reference or "").strip()
-		if norm_method in ["UPI", "Card"] and not ref:
-			frappe.throw(
-				_("Transaction reference is required for {0} payments.").format(norm_method),
-				frappe.ValidationError
-			)
+		norm_method = " + ".join(dict.fromkeys(p["method"] for p in shares))
+		ref = ", ".join(p["reference"] for p in shares if p["reference"])
 
 		now_dt = frappe.utils.now_datetime()
 		paid_at = now_dt.strftime("%Y-%m-%d %H:%M:%S")
@@ -5274,13 +5188,16 @@ class RestaurantStore:
 		if bill:
 			bill["payment_status"] = "Paid"
 			bill["payment_method"] = norm_method
+			bill["payments"] = shares
 			bill["payment_reference"] = ref
 			bill["paid_at"] = paid_at
 
 		if order:
 			order["payment_status"] = "Paid"
-			order["status"] = "Paid"
-			order["badge_class"] = "badge-positive"
+			order["folio_error"] = ""
+			if order.get("status") in ("Served", "Billed", "Delivered"):
+				order["status"] = "Paid"
+				order["badge_class"] = "badge-positive"
 			order["payment_method"] = norm_method
 			order["payment_reference"] = ref
 			order["paid_at"] = paid_at
@@ -5291,7 +5208,9 @@ class RestaurantStore:
 		# Persist the payment first: release_table() reloads the store from disk, so an
 		# unsaved payment would be silently dropped and the bill would stay Unpaid.
 		cls.save_data(data)
-		if table_no:
+		table = next((t for t in data.get("tables", []) if t.get("table_no") == table_no), None)
+		# Only free the table if it is still this order's table; new guests may be sitting there
+		if table and order and table.get("order_id") == order.get("order_id"):
 			cls.release_table(table_no)
 			released_table = table_no
 
@@ -5316,13 +5235,16 @@ class RestaurantStore:
 		orders = data.get("orders", [])
 
 		# Calculate KPIs
-		todays_bills_count = len(bills)
-		paid_bills_count = sum(1 for b in bills if b.get("payment_status") == "Paid")
+		today = frappe.utils.now_datetime().strftime("%Y-%m-%d")
+		bills = [b for b in bills if b.get("status") != "Cancelled"]
+		todays_bills = [b for b in bills if bill_day(b) == today]
+		todays_bills_count = len(todays_bills)
+		paid_bills_count = sum(1 for b in todays_bills if b.get("payment_status") == "Paid")
 		pending_bills_count = sum(1 for b in bills if b.get("payment_status") != "Paid")
-		todays_revenue = sum(b.get("total", 0) for b in bills if b.get("payment_status") == "Paid")
+		todays_revenue = sum(net_total(b) for b in todays_bills if b.get("payment_status") == "Paid")
 
 		# Served orders ready to bill
-		served_orders = [o for o in orders if o.get("status") == "Served"]
+		served_orders = [o for o in orders if o.get("status") == "Served" and o.get("payment_status") != "Charged to Room"]
 
 		# Filter bills
 		filtered = []
@@ -5377,7 +5299,7 @@ class RestaurantStore:
 				"paid_bills": paid_bills_count,
 				"pending_payments": pending_bills_count,
 				"todays_revenue": todays_revenue,
-				"formatted_revenue": f"₹{todays_revenue:,}",
+				"formatted_revenue": money(todays_revenue),
 			},
 			"bills": filtered,
 			"bill_requests": bill_requests,
@@ -5539,11 +5461,15 @@ class RestaurantStore:
 
 		ingredients = []
 		ordered_qty = max(1, int(ordered_qty))
+		# A portion without its own recipe uses the regular recipe, scaled (a half plate uses half the stock)
+		scale = 1 if portion in portions else next(
+			(float(p.get("stock_factor") or 1) for p in menu_item.get("portions") or [] if p["name"] == portion), 1
+		)
 		portion_wastage = float(p_data.get("wastage_pct", 0) if p_data else 0)
 
 		for ing in raw_ingredients:
 			ing_name = ing.get("ingredient_name") or ing.get("name", "")
-			qty_per_portion = float(ing.get("quantity", 0))
+			qty_per_portion = round(float(ing.get("quantity", 0)) * scale, 4)
 			unit = ing.get("unit", "g")
 			ing_wastage = float(ing.get("wastage_pct", 0) or portion_wastage)
 
@@ -5699,16 +5625,7 @@ class RestaurantStore:
 		Records an immutable, persistent stock movement entry with unique MOV-YYYY-XXXX ID.
 		"""
 		movements = data.setdefault("stock_movements", [])
-		existing_ids = []
-		for m in movements:
-			mid = m.get("movement_id", "")
-			if mid.startswith("MOV-2026-"):
-				try:
-					existing_ids.append(int(mid.split("-")[-1]))
-				except ValueError:
-					pass
-		next_num = (max(existing_ids) + 1) if existing_ids else 1
-		movement_id = f"MOV-2026-{next_num:04d}"
+		movement_id = next_number("MOV", (x.get("movement_id") for x in movements))
 
 		item_code = ""
 		for inv in data.get("inventory", []):
@@ -5902,11 +5819,13 @@ class RestaurantStore:
 		batches = order.get("batches", [])
 		cooked = [
 			b for b in batches
-			if b.get("inventory_deducted") and (batch_id is None or b.get("batch_id") == batch_id)
+			if b.get("inventory_deducted")
+			and b.get("status") not in ("Served", "Delivered")
+			and (batch_id is None or b.get("batch_id") == batch_id)
 		]
 		if cooked:
 			items_to_restore = [it for b in cooked for it in b.get("items", [])]
-		elif batch_id is None:
+		elif batch_id is None and not batches:
 			items_to_restore = order.get("items", [])  # orders saved before per-round tracking
 		else:
 			return
@@ -6088,6 +6007,7 @@ class RestaurantStore:
 		}
 
 	@classmethod
+	@store_locked
 	def perform_stock_in(cls, item_name, qty, location=None, reason="", reference=""):
 		"""
 		Increases stock for an item with full movement logging.
@@ -6098,7 +6018,7 @@ class RestaurantStore:
 			frappe.throw(_("Inventory item '{0}' not found.").format(item_name))
 
 		try:
-			qty_val = float(qty)
+			qty_val = number(qty)
 		except (ValueError, TypeError):
 			frappe.throw(_("Invalid quantity value."))
 
@@ -6127,6 +6047,7 @@ class RestaurantStore:
 		return {"item": item, "movement": mov}
 
 	@classmethod
+	@store_locked
 	def perform_stock_out(cls, item_name, qty, location=None, reason="", reference=""):
 		"""
 		Decreases stock with strict non-negative stock validation.
@@ -6137,7 +6058,7 @@ class RestaurantStore:
 			frappe.throw(_("Inventory item '{0}' not found.").format(item_name))
 
 		try:
-			qty_val = float(qty)
+			qty_val = number(qty)
 		except (ValueError, TypeError):
 			frappe.throw(_("Invalid quantity value."))
 
@@ -6177,6 +6098,7 @@ class RestaurantStore:
 		return {"item": item, "movement": mov}
 
 	@classmethod
+	@store_locked
 	def perform_stock_adjustment(cls, item_name, new_qty, reason="", reference=""):
 		"""
 		Adjusts physical inventory count with delta movement tracking.
@@ -6187,7 +6109,7 @@ class RestaurantStore:
 			frappe.throw(_("Inventory item '{0}' not found.").format(item_name))
 
 		try:
-			n_qty = round(float(new_qty), 3)
+			n_qty = round(number(new_qty), 3)
 		except (ValueError, TypeError):
 			frappe.throw(_("Invalid new quantity value."))
 
@@ -6197,8 +6119,8 @@ class RestaurantStore:
 		old_qty = item.get("quantity", 0)
 		delta = round(n_qty - old_qty, 3)
 		k_stock = float(item.get("kitchen_stock", 0.0))
-		item["warehouse_stock"] = max(0.0, round(n_qty - k_stock, 3))
-		item["kitchen_stock"] = k_stock
+		item["kitchen_stock"] = min(k_stock, n_qty)
+		item["warehouse_stock"] = round(n_qty - item["kitchen_stock"], 3)
 		item["quantity"] = round(item["warehouse_stock"] + item["kitchen_stock"], 3)
 		item["last_updated"] = frappe.utils.now_datetime().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -6217,6 +6139,7 @@ class RestaurantStore:
 		return {"item": item, "movement": mov, "delta": delta}
 
 	@classmethod
+	@store_locked
 	def transfer_warehouse_to_kitchen(cls, item_name=None, item_code=None, qty=0, staff_name=None, reason=""):
 		"""
 		Transfers a specified quantity of an inventory item from Warehouse storage to Kitchen.
@@ -6246,7 +6169,7 @@ class RestaurantStore:
 			frappe.throw(_("Inventory item '{0}' not found.").format(item_name or item_code))
 
 		try:
-			qty_val = round(float(qty), 3)
+			qty_val = round(number(qty), 3)
 		except (ValueError, TypeError):
 			frappe.throw(_("Invalid transfer quantity."))
 
@@ -6292,6 +6215,7 @@ class RestaurantStore:
 		}
 
 	@classmethod
+	@store_locked
 	def transfer_kitchen_to_warehouse(cls, item_name=None, item_code=None, qty=0, staff_name=None, reason=""):
 		"""
 		Transfers unused stock from Kitchen back to Warehouse storage.
@@ -6313,7 +6237,7 @@ class RestaurantStore:
 			frappe.throw(_("Inventory item '{0}' not found.").format(item_name or item_code))
 
 		try:
-			qty_val = round(float(qty), 3)
+			qty_val = round(number(qty), 3)
 		except (ValueError, TypeError):
 			frappe.throw(_("Invalid transfer quantity."))
 
@@ -6415,6 +6339,7 @@ class RestaurantStore:
 		}
 
 	@classmethod
+	@store_locked
 	def perform_stock_transfer(cls, item_name, qty, from_location, to_location, reason=""):
 		"""
 		Transfers stock between logical storage locations.
@@ -6432,7 +6357,7 @@ class RestaurantStore:
 			frappe.throw(_("Inventory item '{0}' not found.").format(item_name))
 
 		try:
-			qty_val = float(qty)
+			qty_val = number(qty)
 		except (ValueError, TypeError):
 			frappe.throw(_("Invalid quantity value."))
 
@@ -6441,6 +6366,15 @@ class RestaurantStore:
 
 		if item.get("quantity", 0) < qty_val:
 			frappe.throw(_("Insufficient stock to transfer."))
+		current_location = item.get("location")
+		if current_location in valid_locs and current_location != from_location:
+			frappe.throw(_("{0} is kept in {1}, not {2}.").format(item_name, current_location, from_location))
+		if qty_val < item.get("quantity", 0):
+			frappe.throw(
+				_("Each ingredient is kept in one storage place, so the full {0} {1} has to move together.").format(
+					item["quantity"], item.get("unit", "kg")
+				)
+			)
 
 		item["location"] = to_location
 		item["last_updated"] = frappe.utils.now_datetime().strftime("%Y-%m-%d %H:%M:%S")
@@ -6459,6 +6393,7 @@ class RestaurantStore:
 		return {"item": item, "movement": mov}
 
 	@classmethod
+	@store_locked
 	def record_wastage(cls, item_name, qty, reason="Spoilage", date=None, batch_no="", notes=""):
 		"""
 		Records inventory wastage, deducts stock, and logs cost impact.
@@ -6469,7 +6404,7 @@ class RestaurantStore:
 			frappe.throw(_("Inventory item '{0}' not found.").format(item_name))
 
 		try:
-			qty_val = float(qty)
+			qty_val = number(qty)
 		except (ValueError, TypeError):
 			frappe.throw(_("Invalid quantity value."))
 
@@ -6500,16 +6435,7 @@ class RestaurantStore:
 		)
 
 		wastage_list = data.setdefault("wastage_records", [])
-		existing_ids = []
-		for w in wastage_list:
-			wid = w.get("wastage_id", "")
-			if wid.startswith("WST-2026-"):
-				try:
-					existing_ids.append(int(wid.split("-")[-1]))
-				except ValueError:
-					pass
-		next_num = (max(existing_ids) + 1) if existing_ids else 1
-		wastage_id = f"WST-2026-{next_num:04d}"
+		wastage_id = next_number("WST", (w.get("wastage_id") for w in wastage_list))
 
 		cost_impact = round(qty_val * float(item.get("cost_price", 0)), 2)
 
@@ -6534,6 +6460,7 @@ class RestaurantStore:
 		return wst
 
 	@classmethod
+	@store_locked
 	def create_supplier(cls, name, contact_person="", phone="", email="", address="", categories=None, supplied_items=None):
 		"""
 		Adds a new supplier with duplicate name validation.
@@ -6541,7 +6468,7 @@ class RestaurantStore:
 		if not name or not name.strip():
 			frappe.throw(_("Supplier name is required."))
 
-		clean_name = name.strip()
+		clean_name = clean_text(name)
 		data = cls.get_data()
 		suppliers = data.setdefault("suppliers", [])
 
@@ -6563,10 +6490,10 @@ class RestaurantStore:
 		sup = {
 			"supplier_id": supplier_id,
 			"name": clean_name,
-			"contact_person": contact_person.strip(),
-			"phone": phone.strip(),
-			"email": email.strip(),
-			"address": address.strip(),
+			"contact_person": clean_text(contact_person),
+			"phone": clean_text(phone),
+			"email": clean_text(email),
+			"address": clean_text(address),
 			"categories": categories or [],
 			"supplied_items": supplied_items or [],
 		}
@@ -6575,6 +6502,7 @@ class RestaurantStore:
 		return sup
 
 	@classmethod
+	@store_locked
 	def create_purchase_order(cls, supplier_id, items, invoice_ref="", date=None, notes="", auto_receive=False):
 		"""
 		Creates a Purchase Order. If auto_receive is True, immediately confirms goods receipt.
@@ -6588,18 +6516,14 @@ class RestaurantStore:
 		if not items or not isinstance(items, list):
 			frappe.throw(_("Purchase Order items list cannot be empty."))
 
+		try:
+			date = str(frappe.utils.getdate(date or frappe.utils.nowdate()))
+		except Exception:
+			frappe.throw(_("Please choose a valid purchase order date."))
+
 		inv_map = {i["name"]: i for i in data.get("inventory", [])}
 		pos = data.setdefault("purchase_orders", [])
-		existing_ids = []
-		for p in pos:
-			pno = p.get("po_number", "")
-			if pno.startswith("PO-2026-"):
-				try:
-					existing_ids.append(int(pno.split("-")[-1]))
-				except ValueError:
-					pass
-		next_num = (max(existing_ids) + 1) if existing_ids else 1
-		po_number = f"PO-2026-{next_num:04d}"
+		po_number = next_number("PO", (x.get("po_number") for x in pos))
 
 		clean_items = []
 		total_amt = 0.0
@@ -6608,10 +6532,15 @@ class RestaurantStore:
 			if not iname or iname not in inv_map:
 				frappe.throw(_("Item '{0}' does not exist in inventory.").format(iname))
 			inv_item = inv_map[iname]
-			q = float(it.get("qty", 0))
+			try:
+				q = number(it.get("qty") or 0)
+				rate = number(it.get("rate") or inv_item.get("cost_price", 0))
+			except (ValueError, TypeError):
+				frappe.throw(_("Quantity and rate must be numbers for {0}.").format(iname))
 			if q <= 0:
 				frappe.throw(_("Quantity must be greater than zero for {0}.").format(iname))
-			rate = float(it.get("rate") or inv_item.get("cost_price", 0))
+			if rate < 0:
+				frappe.throw(_("Rate cannot be negative for {0}.").format(iname))
 			amt = round(q * rate, 2)
 			total_amt += amt
 			clean_items.append({
@@ -6626,14 +6555,14 @@ class RestaurantStore:
 			"po_number": po_number,
 			"supplier_id": supplier_id,
 			"supplier_name": sup.get("name"),
-			"date": date or frappe.utils.nowdate(),
-			"invoice_ref": invoice_ref.strip(),
+			"date": date,
+			"invoice_ref": clean_text(invoice_ref),
 			"status": "Draft",
 			"items": clean_items,
 			"total_amount": round(total_amt, 2),
 			"formatted_total": f"₹{total_amt:,.2f}",
 			"received_at": "",
-			"notes": notes.strip(),
+			"notes": clean_text(notes),
 		}
 		pos.append(po)
 
@@ -6643,6 +6572,7 @@ class RestaurantStore:
 		return po
 
 	@classmethod
+	@store_locked
 	def confirm_goods_receipt(cls, po_number):
 		"""
 		Confirms goods receipt for a Purchase Order, updates stock once, and prevents duplicate receipt.
@@ -6685,6 +6615,7 @@ class RestaurantStore:
 		return po
 
 	@classmethod
+	@store_locked
 	def add_batch_record(cls, item_name, batch_no, mfg_date, expiry_date, qty, location=None):
 		"""
 		Creates or updates a batch record for expiry tracking.
@@ -6697,34 +6628,39 @@ class RestaurantStore:
 		if not batch_no or not batch_no.strip():
 			frappe.throw(_("Batch number is required."))
 
-		batches = data.setdefault("batches", [])
-		today = datetime.date.today()
 		try:
-			exp_date = datetime.date.fromisoformat(expiry_date)
-			days_left = (exp_date - today).days
-			if days_left < 0:
-				status = "Expired"
-			elif days_left <= 7:
-				status = "Expiring Soon"
-			else:
-				status = "Active"
-		except Exception:
-			status = "Active"
-			days_left = 999
+			qty_val = number(qty)
+			exp_date = datetime.date.fromisoformat(str(expiry_date))
+			mfg_date = datetime.date.fromisoformat(str(mfg_date)).isoformat() if mfg_date else ""
+		except (ValueError, TypeError):
+			frappe.throw(_("Please enter a valid quantity, manufacturing date and expiry date."))
+		if qty_val <= 0:
+			frappe.throw(_("Quantity must be greater than zero."))
+		expiry_date = exp_date.isoformat()
+		if mfg_date and mfg_date > expiry_date:
+			frappe.throw(_("The expiry date cannot be before the manufacturing date."))
+
+		batches = data.setdefault("batches", [])
+		days_left = (exp_date - frappe.utils.now_datetime().date()).days
+		status = "Expired" if days_left < 0 else "Expiring Soon" if days_left <= 7 else "Active"
 
 		batch = {
-			"batch_no": batch_no.strip(),
+			"batch_no": clean_text(batch_no),
 			"item_name": item_name,
 			"item_code": item.get("item_code", ""),
 			"mfg_date": mfg_date,
 			"expiry_date": expiry_date,
-			"qty": float(qty),
+			"qty": qty_val,
 			"unit": item.get("unit", "kg"),
 			"location": location or item.get("location", "Cold Storage"),
 			"status": status,
 			"days_left": days_left,
 		}
-		batches.append(batch)
+		existing = next((b for b in batches if b.get("batch_no") == batch["batch_no"] and b.get("item_name") == item_name), None)
+		if existing:
+			existing.update(batch)
+		else:
+			batches.append(batch)
 		cls.save_data(data)
 		return batch
 
@@ -6975,6 +6911,13 @@ class RestaurantStore:
 		elif norm_period == "custom" and from_date and to_date:
 			start_date = str(from_date).strip()
 			end_date = str(to_date).strip()
+			try:
+				start_date = datetime.date.fromisoformat(start_date).isoformat()
+				end_date = datetime.date.fromisoformat(end_date).isoformat()
+			except ValueError:
+				frappe.throw(_("Please choose valid report dates."))
+			if start_date > end_date:
+				start_date, end_date = end_date, start_date
 			period_label = f"Custom Range ({start_date} to {end_date})"
 		else:
 			norm_period = "today"
@@ -6985,7 +6928,9 @@ class RestaurantStore:
 		# 2. Filter Bills
 		filtered_bills = []
 		for b in bills:
-			b_date = b.get("bill_date") or (b.get("created_at")[:10] if b.get("created_at") else today_str)
+			if b.get("status") == "Cancelled":
+				continue
+			b_date = bill_day(b) or today_str
 			if start_date <= b_date <= end_date:
 				filtered_bills.append(b)
 
@@ -7000,7 +6945,7 @@ class RestaurantStore:
 		paid_bills = [b for b in filtered_bills if b.get("payment_status") == "Paid"]
 		unpaid_bills = [b for b in filtered_bills if b.get("payment_status") != "Paid"]
 
-		total_revenue = sum(b.get("total", 0) for b in paid_bills)
+		total_revenue = sum(net_total(b) for b in paid_bills)
 		paid_bills_count = len(paid_bills)
 		pending_bills_count = len(unpaid_bills)
 		pending_amount = sum(b.get("total", 0) for b in unpaid_bills)
@@ -7017,9 +6962,11 @@ class RestaurantStore:
 		aov = round(total_revenue / paid_bills_count, 2) if paid_bills_count > 0 else 0.0
 
 		# 4. GST Breakdown: 5% GST (2.5% CGST + 2.5% SGST)
-		taxable_subtotal = sum(b.get("subtotal", 0) for b in paid_bills)
-		cgst_amount = sum(b.get("cgst", round(b.get("tax", 0) / 2.0, 2)) for b in paid_bills)
-		sgst_amount = sum(b.get("sgst", round(b.get("tax", 0) - round(b.get("tax", 0) / 2.0, 2), 2)) for b in paid_bills)
+		# Bills charged to a room are invoiced, with their GST, by the hotel
+		invoiced_here = [b for b in paid_bills if b.get("payment_method") != ROOM]
+		taxable_subtotal = sum(b.get("taxable", b.get("subtotal", 0)) for b in invoiced_here)
+		cgst_amount = sum(b.get("cgst", round(b.get("tax", 0) / 2.0, 2)) for b in invoiced_here)
+		sgst_amount = sum(b.get("sgst", round(b.get("tax", 0) - round(b.get("tax", 0) / 2.0, 2), 2)) for b in invoiced_here)
 		total_gst = cgst_amount + sgst_amount
 
 		# 5. Payment Methods Breakdown
@@ -7027,26 +6974,24 @@ class RestaurantStore:
 			"Cash": {"count": 0, "amount": 0},
 			"UPI": {"count": 0, "amount": 0},
 			"Card": {"count": 0, "amount": 0},
+			ROOM: {"count": 0, "amount": 0},
 		}
 		for b in paid_bills:
-			m = (b.get("payment_method") or "Cash").strip()
-			if "UPI" in m:
-				norm_m = "UPI"
-			elif "Card" in m:
-				norm_m = "Card"
-			else:
-				norm_m = "Cash"
-			amt = b.get("total", 0)
-			pm_tally[norm_m]["count"] += 1
-			pm_tally[norm_m]["amount"] += amt
+			for method in pm_tally:
+				amount = paid_by(b, method, net=True)
+				if amount or method in (b.get("payment_method") or "Cash"):
+					pm_tally[method]["count"] += 1
+					pm_tally[method]["amount"] += amount
 
 		pm_list = []
-		for m_name in ["Cash", "UPI", "Card"]:
+		for m_name in ["Cash", "UPI", "Card", ROOM]:
 			c = pm_tally[m_name]["count"]
+			if m_name == ROOM and not c:
+				continue
 			amt = pm_tally[m_name]["amount"]
 			share = round((amt / total_revenue) * 100, 1) if total_revenue > 0 else 0
 			pm_list.append({
-				"method": m_name,
+				"method": _("Charged to room") if m_name == ROOM else m_name,
 				"count": c,
 				"amount": amt,
 				"formatted_amount": f"₹{amt:,.2f}",
@@ -7090,6 +7035,8 @@ class RestaurantStore:
 			"Main Dining Hall": {"orders": 0, "gross": 0, "paid": 0, "capacity": 12, "occupied": 0},
 			"Garden Patio": {"orders": 0, "gross": 0, "paid": 0, "capacity": 4, "occupied": 0},
 			"Rooftop Terrace": {"orders": 0, "gross": 0, "paid": 0, "capacity": 4, "occupied": 0},
+			"Takeaway": {"orders": 0, "gross": 0, "paid": 0, "capacity": 0, "occupied": 0},
+			"Delivery": {"orders": 0, "gross": 0, "paid": 0, "capacity": 0, "occupied": 0},
 		}
 		for t in tables:
 			ar = t.get("area", "Main Dining Hall")
@@ -7164,7 +7111,7 @@ class RestaurantStore:
 		for o in non_cancelled_orders:
 			is_paid = (o.get("payment_status") == "Paid")
 			for it in o.get("items", []):
-				name = it.get("name")
+				name = it.get("dish") or it.get("name")
 				qty = int(it.get("qty", 1))
 				amt = it.get("amount", it.get("price", 0) * qty)
 				total_items_sold += qty
@@ -7191,9 +7138,9 @@ class RestaurantStore:
 		least_selling = sorted(all_dishes_list, key=lambda x: x["qty_sold"])[:6]
 
 		for d in all_dishes_list:
-			d["formatted_price"] = f"₹{d['price']:,}"
-			d["formatted_gross"] = f"₹{d['gross_revenue']:,}"
-			d["formatted_paid"] = f"₹{d['paid_revenue']:,}"
+			d["formatted_price"] = money(d['price'])
+			d["formatted_gross"] = money(d['gross_revenue'])
+			d["formatted_paid"] = money(d['paid_revenue'])
 			d["share_pct"] = f"{round((d['qty_sold'] / total_items_sold) * 100, 1)}%" if total_items_sold else "0%"
 
 		# Category-wise sales
@@ -7209,8 +7156,8 @@ class RestaurantStore:
 
 		category_sales = sorted(cat_stats.values(), key=lambda x: x["gross_revenue"], reverse=True)
 		for cs in category_sales:
-			cs["formatted_gross"] = f"₹{cs['gross_revenue']:,}"
-			cs["formatted_paid"] = f"₹{cs['paid_revenue']:,}"
+			cs["formatted_gross"] = money(cs['gross_revenue'])
+			cs["formatted_paid"] = money(cs['paid_revenue'])
 			cs["share_pct"] = f"{round((cs['gross_revenue'] / gross_menu_sales) * 100, 1)}%" if gross_menu_sales else "0%"
 
 		# 9. Customer Reports
@@ -7231,7 +7178,7 @@ class RestaurantStore:
 			raw_mob = c.get("mobile", "")
 			masked_mob = (raw_mob[:2] + "****" + raw_mob[-4:]) if len(raw_mob) >= 8 else raw_mob
 
-			c_orders = [o for o in filtered_orders if o.get("customer_id") == c.get("customer_id") or o.get("customer") == c.get("name")]
+			c_orders = [o for o in filtered_orders if o.get("customer_id") == c.get("customer_id")]
 			c_spent = sum(o.get("total", 0) for o in c_orders if o.get("payment_status") == "Paid")
 
 			top_customers.append({
@@ -7241,7 +7188,7 @@ class RestaurantStore:
 				"total_visits": c.get("total_visits", 1),
 				"orders_in_period": len(c_orders),
 				"period_spent": c_spent,
-				"formatted_spent": f"₹{c_spent:,}",
+				"formatted_spent": money(c_spent),
 				"last_visit": c.get("last_visit") or "Recent",
 			})
 
@@ -7265,17 +7212,18 @@ class RestaurantStore:
 			cur_label = cur_date.strftime("%d %b")
 
 			day_orders = [o for o in filtered_orders if (o.get("created_at") or "")[:10] == cur_date_str]
-			day_bills = [b for b in paid_bills if (b.get("bill_date") or b.get("created_at") or "")[:10] == cur_date_str]
+			day_bills = [b for b in paid_bills if bill_day(b) == cur_date_str]
 
-			d_rev = sum(b.get("total", 0) for b in day_bills)
-			d_subtotal = sum(b.get("subtotal", 0) for b in day_bills)
-			d_cgst = sum(b.get("cgst", round(b.get("tax", 0) / 2.0, 2)) for b in day_bills)
-			d_sgst = sum(b.get("sgst", round(b.get("tax", 0) - round(b.get("tax", 0) / 2.0, 2), 2)) for b in day_bills)
+			d_rev = sum(net_total(b) for b in day_bills)
+			day_invoiced = [b for b in day_bills if b.get("payment_method") != ROOM]
+			d_subtotal = sum(b.get("taxable", b.get("subtotal", 0)) for b in day_invoiced)
+			d_cgst = sum(b.get("cgst", round(b.get("tax", 0) / 2.0, 2)) for b in day_invoiced)
+			d_sgst = sum(b.get("sgst", round(b.get("tax", 0) - round(b.get("tax", 0) / 2.0, 2), 2)) for b in day_invoiced)
 			d_orders = len(day_orders)
 			d_paid_orders = len(day_bills)
-			d_cash = sum(b.get("total", 0) for b in day_bills if "cash" in (b.get("payment_method") or "").lower())
-			d_upi = sum(b.get("total", 0) for b in day_bills if "upi" in (b.get("payment_method") or "").lower())
-			d_card = sum(b.get("total", 0) for b in day_bills if "card" in (b.get("payment_method") or "").lower())
+			d_cash = sum(paid_by(b, "Cash", net=True) for b in day_bills)
+			d_upi = sum(paid_by(b, "UPI", net=True) for b in day_bills)
+			d_card = sum(paid_by(b, "Card", net=True) for b in day_bills)
 
 			daily_sales_records.append({
 				"date": cur_date_str,
@@ -7306,15 +7254,15 @@ class RestaurantStore:
 				"payment_method": b.get("payment_method") or "--",
 				"payment_reference": b.get("payment_reference") or "--",
 				"subtotal": b.get("subtotal", 0),
-				"formatted_subtotal": b.get("formatted_subtotal", f"₹{b.get('subtotal', 0):,}"),
+				"formatted_subtotal": b.get("formatted_subtotal", money(b.get('subtotal', 0))),
 				"cgst": b.get("cgst", 0),
-				"formatted_cgst": b.get("formatted_cgst", f"₹{b.get('cgst', 0):,}"),
+				"formatted_cgst": b.get("formatted_cgst", money(b.get('cgst', 0))),
 				"sgst": b.get("sgst", 0),
-				"formatted_sgst": b.get("formatted_sgst", f"₹{b.get('sgst', 0):,}"),
+				"formatted_sgst": b.get("formatted_sgst", money(b.get('sgst', 0))),
 				"tax": b.get("tax", 0),
-				"formatted_tax": b.get("formatted_tax", f"₹{b.get('tax', 0):,}"),
+				"formatted_tax": b.get("formatted_tax", money(b.get('tax', 0))),
 				"total": b.get("total", 0),
-				"formatted_total": b.get("formatted_total", f"₹{b.get('total', 0):,}"),
+				"formatted_total": b.get("formatted_total", money(b.get('total', 0))),
 				"paid_at": b.get("paid_at") or b.get("created_at") or "--",
 				"bill_date": b.get("bill_date", today_str),
 			})
@@ -7426,11 +7374,13 @@ class RestaurantStore:
 # =============================================================================
 
 @frappe.whitelist()
+@staff_only
 def api_get_menu(category=None):
 	return RestaurantStore.get_menu_management_data(category=category)
 
 
 @frappe.whitelist()
+@staff_only
 def api_create_order(table_no, customer="", items=None, notes="", customer_mobile="", customer_id=""):
 	if isinstance(items, str):
 		items = json.loads(items)
@@ -7445,142 +7395,164 @@ def api_create_order(table_no, customer="", items=None, notes="", customer_mobil
 
 
 @frappe.whitelist()
+@staff_only
 def api_lookup_customer(mobile=None, customer_id=None):
 	return RestaurantStore.lookup_customer(mobile=mobile, customer_id=customer_id)
 
 
 @frappe.whitelist()
+@staff_only
 def api_register_customer(name, mobile):
 	return RestaurantStore.get_or_create_customer(name=name, mobile=mobile, update_visit=False)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_customer_history(customer_id_or_mobile):
 	return RestaurantStore.get_customer_history(customer_id_or_mobile)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_customers(search=None):
 	return RestaurantStore.get_customers_list(search=search)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_receipt_data(order_id):
 	return RestaurantStore.get_bill_receipt_data(order_id)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_kitchen_orders():
 	return RestaurantStore.get_kitchen_orders()
 
 
 @frappe.whitelist()
+@staff_only
 def api_update_kitchen_status(order_id, status):
 	return RestaurantStore.update_kitchen_status(order_id, status)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_bill(table_no):
 	return RestaurantStore.get_bill_for_table(table_no)
 
 
 @frappe.whitelist()
+@staff_only
 def api_process_payment(order_id, payment_method="Cash", payment_reference="", discount=0):
 	return RestaurantStore.process_payment(order_id, payment_method=payment_method, payment_reference=payment_reference, discount=discount)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_billing_data(status=None, area=None, search=None, date_filter=None):
 	return RestaurantStore.get_billing_data(status=status, area=area, search=search, date_filter=date_filter)
 
 
 @frappe.whitelist()
+@staff_only
 def api_generate_bill(order_id):
 	return RestaurantStore.generate_bill(order_id)
 
 
 @frappe.whitelist()
+@staff_only
 def api_process_bill_payment(bill_no=None, order_id=None, payment_method="Cash", payment_reference="", discount=0):
 	ident = bill_no or order_id
 	return RestaurantStore.process_payment(ident, payment_method=payment_method, payment_reference=payment_reference, discount=discount)
 
 
 @frappe.whitelist()
+@staff_only
 def api_download_bill_pdf(order_id=None, bill_no=None):
 	ident = bill_no or order_id
 	return RestaurantStore.download_bill_pdf(ident)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_order_management_data(status=None, area=None, search=None):
 	return RestaurantStore.get_order_management_data(status=status, area=area, search=search)
 
 
 @frappe.whitelist()
+@staff_only
 def api_update_order_status(order_id, status, reason=""):
 	return RestaurantStore.update_order_status(order_id, status, reason=reason)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_order_details(order_id):
 	return RestaurantStore.get_order_details(order_id)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_kds_data(area=None, search=None):
 	return RestaurantStore.get_kds_data(area=area, search=search)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_inventory():
 	return RestaurantStore.get_inventory()
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_restaurant_info():
 	return RestaurantStore.get_restaurant_info()
 
 
 @frappe.whitelist()
-def api_download_bill_pdf(order_id):
-	return RestaurantStore.download_bill_pdf(order_id)
-
-
-@frappe.whitelist()
+@staff_only
 def api_get_reports_analytics(period="today", from_date=None, to_date=None):
 	return RestaurantStore.get_reports_analytics(period=period, from_date=from_date, to_date=to_date)
 
 @frappe.whitelist()
+@staff_only
 def api_get_inventory_dashboard_data(category=None, location=None, status=None, search=None):
 	return RestaurantStore.get_inventory_dashboard_data(category=category, location=location, status=status, search=search)
 
 
 @frappe.whitelist()
+@staff_only
 def api_perform_stock_in(item_name, qty, location=None, reason="", reference=""):
 	return RestaurantStore.perform_stock_in(item_name, qty, location=location, reason=reason, reference=reference)
 
 
 @frappe.whitelist()
+@staff_only
 def api_perform_stock_out(item_name, qty, location=None, reason="", reference=""):
 	return RestaurantStore.perform_stock_out(item_name, qty, location=location, reason=reason, reference=reference)
 
 
 @frappe.whitelist()
+@staff_only
 def api_perform_stock_adjustment(item_name, new_qty, reason="", reference=""):
 	return RestaurantStore.perform_stock_adjustment(item_name, new_qty, reason=reason, reference=reference)
 
 
 @frappe.whitelist()
+@staff_only
 def api_perform_stock_transfer(item_name, qty, from_location, to_location, reason=""):
 	return RestaurantStore.perform_stock_transfer(item_name, qty, from_location, to_location, reason=reason)
 
 
 @frappe.whitelist()
+@staff_only
 def api_record_wastage(item_name, qty, reason="Spoilage", date=None, batch_no="", notes=""):
 	return RestaurantStore.record_wastage(item_name, qty, reason=reason, date=date, batch_no=batch_no, notes=notes)
 
 
 @frappe.whitelist()
+@staff_only
 def api_create_supplier(name, contact_person="", phone="", email="", address="", categories=None, supplied_items=None):
 	if isinstance(categories, str):
 		try:
@@ -7596,6 +7568,7 @@ def api_create_supplier(name, contact_person="", phone="", email="", address="",
 
 
 @frappe.whitelist()
+@staff_only
 def api_create_purchase_order(supplier_id, items, invoice_ref="", date=None, notes="", auto_receive=False):
 	if isinstance(items, str):
 		items = json.loads(items)
@@ -7605,16 +7578,19 @@ def api_create_purchase_order(supplier_id, items, invoice_ref="", date=None, not
 
 
 @frappe.whitelist()
+@staff_only
 def api_confirm_goods_receipt(po_number):
 	return RestaurantStore.confirm_goods_receipt(po_number)
 
 
 @frappe.whitelist()
+@staff_only
 def api_add_batch_record(item_name, batch_no, mfg_date, expiry_date, qty, location=None):
 	return RestaurantStore.add_batch_record(item_name, batch_no, mfg_date, expiry_date, qty, location=location)
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_inventory_reports(report_type="stock_balance", from_date=None, to_date=None, category=None, location=None):
 	return RestaurantStore.get_inventory_reports(report_type=report_type, from_date=from_date, to_date=to_date, category=category, location=location)
 
@@ -7673,7 +7649,7 @@ def api_get_booking_info(booking_ref, customer_mobile=None):
 	if not clean_ref:
 		frappe.throw(_("Booking reference is required."))
 
-	is_guest = (getattr(frappe.session, "user", None) == "Guest")
+	is_guest = not is_staff()
 
 	if is_guest:
 		if not customer_mobile:
@@ -7715,6 +7691,7 @@ def api_get_booking_info(booking_ref, customer_mobile=None):
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_upcoming_reservations(date=None, table_no=None):
 	"""
 	Staff-only endpoint to list upcoming reservations.
@@ -7737,11 +7714,36 @@ def api_get_upcoming_reservations(date=None, table_no=None):
 # =============================================================================
 
 @frappe.whitelist()
+@staff_only
 def api_get_table_qr(table_no):
 	"""
 	Staff-accessible endpoint to retrieve printable QR card details for a table.
 	"""
 	return RestaurantStore.get_table_qr(table_no)
+
+
+def is_room_order_of(order, stay, room_table):
+	"""
+	Whether a room service order belongs to this hotel stay. The room number alone is not enough: two hotels
+	can each have a room 101, and the next guest gets the same room. Orders saved before the stay was
+	recorded on them are matched on room and guest name.
+	"""
+	if order.get("reservation"):
+		return order["reservation"] == stay["name"]
+	return order.get("table_no") == room_table and order.get("customer") == (stay.get("guest_name") or "Hotel Guest")
+
+
+def stamp_room_order(order_id, stay, room):
+	"""Records on a stored order which hotel stay it is for, so it is billed to that guest."""
+	data = RestaurantStore.get_data()
+	order = next((o for o in data.get("orders", []) if o.get("order_id") == order_id), None)
+	if order:
+		order["service_type"] = "Room Service"
+		order["area"] = "Room Service"
+		order["room"] = room
+		order["reservation"] = stay["name"]
+		order["property"] = stay.get("property") or ""
+		RestaurantStore.save_data(data)
 
 
 @frappe.whitelist(allow_guest=True)
@@ -7768,10 +7770,10 @@ def api_get_table_menu(table_no, visit_code=None, property=None):
 			room_charges_allowed = False
 			active_order = None
 		else:
-			is_staff = (getattr(frappe.session, "user", None) != "Guest")
+			staff = is_staff()
 			clean_code = str(visit_code).strip() if visit_code else ""
 			expected_token = str(res.get("precheckin_token") or "").strip()
-			is_verified = is_staff or bool(clean_code and (clean_code == expected_token or clean_code == expected_token[:4]))
+			is_verified = staff or check_visit_code({"table_no": target_table_no, "visit_code": expected_token}, clean_code, expected_token[:4], quiet=True)
 			token_invalid = bool(clean_code and not is_verified)
 			table_status = "Vacant" if token_invalid else "Occupied"
 			is_seated = False if token_invalid else True
@@ -7779,7 +7781,7 @@ def api_get_table_menu(table_no, visit_code=None, property=None):
 			room_charges_allowed = bool(res.get("room_charges_allowed", 1))
 			active_order = None
 			if is_verified:
-				active_order = next((RestaurantStore.get_order_details(o["order_id"]) for o in data.get("orders", []) if (o.get("reservation") == res["name"] or (not o.get("reservation") and o.get("table_no") == target_table_no)) and o.get("status") not in ["Cancelled", "Paid", "Delivered", "Served"]), None)
+				active_order = next((RestaurantStore.get_order_details(o["order_id"]) for o in data.get("orders", []) if is_room_order_of(o, res, target_table_no) and o.get("status") not in ["Cancelled", "Paid", "Delivered", "Served"]), None)
 
 		menu_items = []
 		for it in data.get("menu_items", []):
@@ -7792,6 +7794,8 @@ def api_get_table_menu(table_no, visit_code=None, property=None):
 				"image": it.get("image", ""),
 				"description": it.get("description", ""),
 				"available": it.get("available", True),
+				"portions": it.get("portions") or [],
+				"addons": it.get("addons") or [],
 			})
 		restaurant_info = RestaurantStore.get_restaurant_info()
 
@@ -7829,8 +7833,7 @@ def api_get_table_menu(table_no, visit_code=None, property=None):
 	active_order = None
 
 	if is_seated and visit_code:
-		clean_code = str(visit_code).strip()
-		if clean_code and clean_code == str(target.get("visit_code", "")).strip():
+		if check_visit_code(target, visit_code, quiet=True):
 			is_verified = True
 			if target.get("order_id"):
 				active_order = RestaurantStore.get_order_details(target.get("order_id"))
@@ -7847,6 +7850,8 @@ def api_get_table_menu(table_no, visit_code=None, property=None):
 			"image": it.get("image", ""),
 			"description": it.get("description", ""),
 			"available": it.get("available", True),
+			"portions": it.get("portions") or [],
+			"addons": it.get("addons") or [],
 		})
 
 	restaurant_info = RestaurantStore.get_restaurant_info()
@@ -7888,13 +7893,13 @@ def api_verify_table_passcode(table_no, visit_code, property=None):
 
 		clean_code = str(visit_code).strip() if visit_code else ""
 		expected_token = str(res.get("precheckin_token") or "").strip()
-		is_staff = (getattr(frappe.session, "user", None) != "Guest")
+		staff = is_staff()
 
-		if not is_staff and not (clean_code and (clean_code == expected_token or clean_code == expected_token[:4])):
+		if not staff and not check_visit_code({"table_no": f"Room {clean_room}", "visit_code": expected_token}, clean_code, expected_token[:4]):
 			frappe.throw(_("Incorrect stay passcode for Room {0}. Please check your stay details or keycard.").format(clean_room))
 
 		target_table_no = f"Room {clean_room}"
-		active_order = next((RestaurantStore.get_order_details(o["order_id"]) for o in data.get("orders", []) if (o.get("table_no") == target_table_no or o.get("reservation") == res["name"]) and o.get("status") not in ["Cancelled", "Paid"]), None)
+		active_order = next((RestaurantStore.get_order_details(o["order_id"]) for o in data.get("orders", []) if is_room_order_of(o, res, target_table_no) and o.get("status") not in ["Cancelled", "Paid"]), None)
 
 		return {
 			"verified": True,
@@ -7914,10 +7919,7 @@ def api_verify_table_passcode(table_no, visit_code, property=None):
 	if target.get("status") != "Occupied":
 		frappe.throw(_("Table {0} is currently not seated. Please ask staff to seat your party.").format(table_no))
 
-	clean_code = str(visit_code).strip()
-	expected_code = str(target.get("visit_code", "")).strip()
-
-	if not clean_code or not expected_code or clean_code != expected_code:
+	if not check_visit_code(target, visit_code):
 		frappe.throw(_("Incorrect table passcode. Please ask your server or check your table stand."))
 
 	order_details = None
@@ -7935,6 +7937,7 @@ def api_verify_table_passcode(table_no, visit_code, property=None):
 
 
 @frappe.whitelist(allow_guest=True)
+@store_locked
 def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_key=""):
 	"""
 	Guest order submission endpoint for both Dining Tables and Room Service.
@@ -7951,8 +7954,10 @@ def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_ke
 		except Exception:
 			items = []
 
-	if not items:
+	if not isinstance(items, list) or not items or not all(isinstance(it, dict) for it in items):
 		frappe.throw(_("Your order must contain at least one dish."))
+	if len(items) > 50 or any(frappe.utils.cint(it.get("qty") or it.get("quantity") or 1) > 50 for it in items):
+		frappe.throw(_("That is a very large order. Please ask your server to place it for you."))
 
 	data = RestaurantStore.get_data()
 
@@ -7960,14 +7965,15 @@ def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_ke
 	is_room = str(table_no).startswith("Room") or str(table_no).isdigit() or RestaurantStore.get_active_room_reservation(table_no)
 	if is_room:
 		clean_room = str(table_no).replace("Room", "").replace("room", "").strip()
-		res = RestaurantStore.get_active_room_reservation(clean_room)
+		# the stay code picks the guest: two hotels can each have a room 101
+		res = RestaurantStore.get_active_room_reservation(clean_room, token=visit_code)
 		if not res:
 			frappe.throw(_("Room service ordering is closed for Room {0}. Guest is no longer checked in.").format(clean_room))
 
 		clean_code = str(visit_code).strip() if visit_code else ""
 		expected_token = str(res.get("precheckin_token") or "").strip()
-		is_staff = (getattr(frappe.session, "user", None) != "Guest")
-		if not is_staff and not (clean_code and (clean_code == expected_token or clean_code == expected_token[:4])):
+		staff = is_staff()
+		if not staff and not check_visit_code({"table_no": f"Room {clean_room}", "visit_code": expected_token}, clean_code, expected_token[:4]):
 			frappe.throw(_("Your stay has ended or this stay token is no longer active for Room {0}.").format(clean_room))
 
 		from izensphere_stay_and_dine.pos import assert_room_charges_allowed
@@ -7982,7 +7988,7 @@ def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_ke
 			if cached.get("table_no") == target_table_no and cached.get("reservation") == res["name"]:
 				return cached.get("response")
 
-		existing_order = next((o for o in data.get("orders", []) if (o.get("reservation") == res["name"] or (not o.get("reservation") and o.get("table_no") == target_table_no)) and o.get("status") not in ["Cancelled", "Paid", "Delivered", "Served"]), None)
+		existing_order = next((o for o in data.get("orders", []) if is_room_order_of(o, res, target_table_no) and o.get("status") not in ["Cancelled", "Paid", "Delivered", "Served"]), None)
 
 		if existing_order:
 			res_order = RestaurantStore.add_items_to_order(
@@ -7997,7 +8003,7 @@ def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_ke
 			round_no = res_order.get("round", 2)
 			batch_id = new_batch.get("batch_id") or f"{order_id}-R{round_no}"
 			total_amount = order_obj.get("total", 0)
-			formatted_amount = order_obj.get("formatted_amount") or f"₹{total_amount:,}"
+			formatted_amount = order_obj.get("formatted_amount") or money(total_amount)
 			order_status = order_obj.get("status", "Confirmed")
 			items_list = order_obj.get("items", [])
 		else:
@@ -8020,9 +8026,11 @@ def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_ke
 			batch_id = f"{order_id}-R1"
 			round_no = 1
 			total_amount = res_order.get("total", 0)
-			formatted_amount = res_order.get("formatted_amount") or f"₹{total_amount:,}"
+			formatted_amount = res_order.get("formatted_amount") or money(total_amount)
 			order_status = res_order.get("status", "Confirmed")
 			items_list = res_order.get("items", [])
+
+		stamp_room_order(order_id, res, clean_room)
 
 		result_payload = {
 			"success": True,
@@ -8060,9 +8068,7 @@ def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_ke
 	if target.get("status") != "Occupied":
 		frappe.throw(_("Table {0} is not currently seated. Please ask staff to activate your table.").format(table_no))
 
-	clean_code = str(visit_code).strip()
-	expected_code = str(target.get("visit_code", "")).strip()
-	if not clean_code or not expected_code or clean_code != expected_code:
+	if not check_visit_code(target, visit_code):
 		frappe.throw(_("Invalid or expired table passcode. Please check with your server."))
 
 	# Check idempotency: Return cached response if this key was already processed
@@ -8088,7 +8094,7 @@ def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_ke
 		batch_id = new_batch.get("batch_id") or f"{order_id}-R{res.get('round', 2)}"
 		round_no = res.get("round", 2)
 		total_amount = order_obj.get("total", 0)
-		formatted_amount = order_obj.get("formatted_amount") or f"₹{total_amount:,}"
+		formatted_amount = order_obj.get("formatted_amount") or money(total_amount)
 		order_status = order_obj.get("status", "Confirmed")
 		items_list = order_obj.get("items", [])
 	else:
@@ -8106,7 +8112,7 @@ def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_ke
 		batch_id = f"{order_id}-R1"
 		round_no = 1
 		total_amount = res.get("total", 0)
-		formatted_amount = res.get("formatted_amount") or f"₹{total_amount:,}"
+		formatted_amount = res.get("formatted_amount") or money(total_amount)
 		order_status = res.get("status", "Confirmed")
 		items_list = res.get("items", [])
 
@@ -8139,6 +8145,7 @@ def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_ke
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_customer_base_url():
 	"""
 	Returns the configured customer base URL used for QR code generation and customer links.
@@ -8147,6 +8154,7 @@ def api_get_customer_base_url():
 
 
 @frappe.whitelist()
+@staff_only
 def api_set_customer_base_url(base_url):
 	"""
 	Configures the customer base URL across persistent store and site config.
@@ -8171,6 +8179,7 @@ def api_request_bill(table_no, visit_code):
 
 
 @frappe.whitelist()
+@staff_only
 def api_mark_waiter_handled(table_no):
 	"""
 	Staff endpoint to mark a table's waiter call as handled.
@@ -8179,6 +8188,7 @@ def api_mark_waiter_handled(table_no):
 
 
 @frappe.whitelist()
+@staff_only
 def api_mark_bill_handled(table_no):
 	"""
 	Staff endpoint to mark a table's bill request as handled.
@@ -8214,7 +8224,9 @@ def api_cancel_customer_booking(booking_ref, cancel_token, reason=""):
 # =============================================================================
 
 @frappe.whitelist()
-def api_submit_reception_room_order(room, items, notes="", property=None):
+@staff_only
+@store_locked
+def api_submit_reception_room_order(room, items, notes="", property=None, reservation=None):
 	"""
 	Reception staff endpoint to enter room service orders for an active in-house stay.
 	"""
@@ -8227,6 +8239,8 @@ def api_submit_reception_room_order(room, items, notes="", property=None):
 	else:
 		room_number_val = raw_room
 	res = RestaurantStore.get_active_room_reservation(room_number_val, property=property)
+	if res and reservation and res["name"] != reservation:
+		frappe.throw(_("Room {0} has a different guest now. Please refresh and choose the room again.").format(room_number_val))
 	if not res:
 		frappe.throw(_("Cannot place room service order: Room {0} has no active checked-in guest.").format(room_number_val))
 
@@ -8238,7 +8252,7 @@ def api_submit_reception_room_order(room, items, notes="", property=None):
 	existing_order = next(
 		(
 			o for o in data.get("orders", [])
-			if (o.get("reservation") == res["name"] or (not o.get("reservation") and o.get("table_no") == room_table))
+			if is_room_order_of(o, res, room_table)
 			and o.get("status") not in ["Cancelled", "Paid", "Served", "Delivered"]
 		),
 		None,
@@ -8257,7 +8271,7 @@ def api_submit_reception_room_order(room, items, notes="", property=None):
 		round_no = res_order.get("round", 2)
 		batch_id = res_order.get("new_batch", {}).get("batch_id") or f"{order_id}-R{round_no}"
 		total_amount = order_obj.get("total", 0)
-		formatted_amount = order_obj.get("formatted_amount") or f"₹{total_amount:,}"
+		formatted_amount = order_obj.get("formatted_amount") or money(total_amount)
 		items_list = order_obj.get("items", [])
 	else:
 		# Clear any stale occupied state on dynamic room slot before creating a new stay order
@@ -8283,19 +8297,10 @@ def api_submit_reception_room_order(room, items, notes="", property=None):
 		round_no = 1
 		batch_id = f"{order_id}-R1"
 		total_amount = res_order.get("total", 0)
-		formatted_amount = res_order.get("formatted_amount") or f"₹{total_amount:,}"
+		formatted_amount = res_order.get("formatted_amount") or money(total_amount)
 		items_list = res_order.get("items", [])
 
-	# Explicitly stamp Room Service metadata on the stored order
-	latest_data = RestaurantStore.get_data()
-	stored = next((o for o in latest_data.get("orders", []) if o.get("order_id") == order_id), None)
-	if stored:
-		stored["service_type"] = "Room Service"
-		stored["area"] = "Room Service"
-		stored["room"] = room_number_val
-		stored["reservation"] = res["name"]
-		stored["property"] = res.get("property") or ""
-		RestaurantStore.save_data(latest_data)
+	stamp_room_order(order_id, res, room_number_val)
 
 	return {
 		"success": True,
@@ -8314,6 +8319,7 @@ def api_submit_reception_room_order(room, items, notes="", property=None):
 
 
 @frappe.whitelist()
+@staff_only
 def api_get_room_service_overview(property=None):
 	"""Returns active checked-in hotel rooms + all Room Service orders + Bistro menu."""
 	if getattr(frappe.session, "user", None) == "Guest":
@@ -8394,14 +8400,15 @@ def api_get_room_service_overview(property=None):
 
 
 @frappe.whitelist()
-def api_get_room_qr(room):
+@staff_only
+def api_get_room_qr(room, property=None):
 	"""
 	Returns the QR code SVG and URL for In-Room Dining for a hotel room.
 	URL is generated from the integration site's configured customer address.
 	"""
 	clean_room = str(room).replace("Room", "").replace("room", "").strip()
 	base_url = RestaurantStore.get_customer_base_url()
-	res = RestaurantStore.get_active_room_reservation(clean_room)
+	res = RestaurantStore.get_active_room_reservation(clean_room, property=property)
 	if res and res.get("precheckin_token"):
 		room_url = f"{base_url}/order?room={clean_room}&token={res.get('precheckin_token')}"
 	else:
@@ -8433,6 +8440,7 @@ def api_get_room_qr(room):
 
 
 @frappe.whitelist()
+@staff_only
 def api_post_room_order_to_folio(order_id):
 	"""
 	Staff/system endpoint to manually or idempotently post/re-post a room service order to hotel folio.

@@ -5,7 +5,7 @@
  "doctype": "Page",
  "icon": "fa fa-list-alt",
  "idx": 0,
- "modified": "2026-11-02 18:10:00.000000",
+ "modified": "2026-12-23 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Restaurant Management",
  "name": "restaurant-order-management",
@@ -48,11 +48,20 @@
   },
   {
    "role": "Restaurant Manager"
+  },
+  {
+   "role": "Restaurant Owner"
+  },
+  {
+   "role": "Restaurant Cashier"
+  },
+  {
+   "role": "Restaurant Waiter"
   }
  ],
  "script": null,
  "standard": "Yes",
  "style": null,
  "system_page": 0,
- "title": "Order Management"
+ "title": "Orders"
 }

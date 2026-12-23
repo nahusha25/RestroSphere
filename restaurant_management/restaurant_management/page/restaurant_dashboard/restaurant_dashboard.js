@@ -2,1224 +2,202 @@
 // For license information, please see license.txt
 
 frappe.pages['restaurant-dashboard'].on_page_load = function (wrapper) {
-	let page = frappe.ui.make_app_page({
-		parent: wrapper,
-		title: __('RestroSphere — Dashboard'),
-		single_column: true
-	});
-
+	const page = frappe.ui.make_app_page({ parent: wrapper, title: __('Dashboard'), single_column: true });
 	frappe.breadcrumbs.add('Restaurant Management');
-
-	// Primary Page Actions
-	page.set_primary_action(__('New Order (POS)'), function () {
-		if (frappe.restaurant && typeof frappe.restaurant.open_pos_dialog === 'function') {
-			frappe.restaurant.open_pos_dialog({
-				on_success: function () {
-					if (wrapper.dashboard) wrapper.dashboard.refresh();
-				}
-			});
-		} else {
-			frappe.set_route('restaurant-order-management', 'new-order');
-		}
-	}, 'plus');
-
-	page.add_button(__('Refresh'), function () {
-		if (wrapper.dashboard) {
-			wrapper.dashboard.refresh();
-		}
-	}, 'refresh-cw');
-
-	page.add_button(__('Live View'), function () {
-		window.open('/showcase?scenario=live', '_blank');
-	}, 'eye');
-
-	wrapper.dashboard = new RestaurantDashboard(wrapper, page);
+	page.set_primary_action(__('New Order (POS)'), () => frappe.restaurant.open_pos_dialog({ on_success: () => wrapper.dashboard.refresh() }), 'plus');
+	page.add_button(__('Refresh'), () => wrapper.dashboard.refresh(), 'refresh-cw');
+	wrapper.dashboard = new RestaurantDashboard(page);
 };
 
-frappe.pages['restaurant-dashboard'].on_page_show = function (wrapper) {
-	if (wrapper.dashboard) {
-		wrapper.dashboard.refresh();
-		wrapper.dashboard.start_auto_refresh();
-	}
+frappe.pages['restaurant-dashboard'].on_page_show = wrapper => wrapper.dashboard && wrapper.dashboard.start();
+frappe.pages['restaurant-dashboard'].on_page_hide = wrapper => wrapper.dashboard && wrapper.dashboard.stop();
+
+const STAGES = {
+	free: __('Free'), reserved: __('Reserved'), waiting: __('No order yet'), cooking: __('In kitchen'),
+	ready: __('Food ready'), eating: __('Dining'), bill: __('Wants bill'), joined: __('Joined'),
 };
 
-frappe.pages['restaurant-dashboard'].on_page_hide = function (wrapper) {
-	if (wrapper.dashboard) {
-		wrapper.dashboard.stop_auto_refresh();
-	}
+// Where each table stands on the floor plan, in percent. The floor screen uses the same places.
+const SPOTS = {
+	'T-01': [19.5, 44.8], 'T-02': [18.2, 58.4], 'T-03': [55.7, 45.5], 'T-04': [70.4, 39.4], 'T-05': [33.2, 43.2], 'T-06': [42.8, 42.8],
+	'T-07': [55.7, 64.5], 'T-08': [79.5, 42.8], 'T-09': [33.9, 76.8], 'T-10': [44.6, 64.5], 'T-11': [45.1, 76.8], 'T-12': [75, 58.4],
 };
+const PLAN_AREA = 'Main Dining Hall';
+const OPEN_SPOTS = [[32, 34], [68, 34], [32, 66], [68, 66], [50, 50], [50, 20], [50, 80], [15, 50]];
 
 class RestaurantDashboard {
-	constructor(wrapper, page) {
-		this.wrapper = wrapper;
-		this.page = page;
-		this.sales_chart = null;
-		this.table_chart = null;
-		this.refresh_interval = null;
-		this.cached_data = null;
-
-		this.init();
-	}
-
-	init() {
-		this.render_skeleton();
-		this.bind_events();
-		this.fetch_data();
-		this.start_auto_refresh();
-	}
-
-	start_auto_refresh() {
-		this.stop_auto_refresh();
-		let me = this;
-		this.refresh_interval = setInterval(() => {
-			me.fetch_data(true);
-		}, 2500);
-	}
-
-	stop_auto_refresh() {
-		if (this.refresh_interval) {
-			clearInterval(this.refresh_interval);
-			this.refresh_interval = null;
-		}
-	}
-
-	get_formatted_today_date() {
-		try {
-			const options = { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' };
-			return new Date().toLocaleDateString('en-IN', options);
-		} catch (e) {
-			return frappe.datetime.now_date();
-		}
-	}
-
-	render_skeleton() {
-		this.page.main.empty();
-		const todayFormatted = this.get_formatted_today_date();
-
-		this.container = $(`
-			<div class="restaurant-dashboard-wrapper">
-				<!-- Brand Header -->
-				<header class="rm-dashboard-brand-header">
-					<div class="rm-brand-left">
-						<div class="rm-brand-logo-frame" title="RestroSphere">
-							<span class="rm-monogram">RS</span>
-						</div>
-						<div class="rm-brand-meta">
-							<div class="rm-brand-title-row">
-								<h1 class="rm-brand-name" id="dash-restaurant-name">RESTROSPHERE</h1>
-								<span class="rm-live-badge">
-									<span class="rm-pulse-dot"></span>
-									${__("Live Operations")}
-								</span>
-							</div>
-							<p class="rm-brand-subtitle" id="dash-restaurant-subtitle">${__("Restaurant Management Dashboard")}</p>
-							<div class="rm-brand-location" id="dash-restaurant-location">
-								<i class="fa fa-map-marker"></i>
-								<span class="location-text">${__("Nagarbhavi, Bengaluru, Karnataka")}</span>
-							</div>
-						</div>
+	constructor(page) {
+		const R = frappe.restaurant;
+		const quick = [
+			['takeaway', 'shopping-bag', __('Takeaway'), 'orders'],
+			['book', 'calendar-plus', __('Book a table'), 'floor'],
+			['qr', 'qr-code', __('Table QR codes'), 'floor'],
+			['pay', 'wallet', __('Take payment'), 'billing'],
+		].filter(q => R.can(q[3]));
+		this.area = PLAN_AREA;
+		this.$el = $(`
+			<div class="dash first">
+				<div class="d-calls"></div>
+				<section class="d-hero">
+					<div class="d-plan"></div>
+					<div class="d-sales">
+						<p class="d-hello"></p>
+						<strong class="d-total">₹0</strong>
+						<p class="d-growth"></p>
+						<dl></dl>
+						<div class="d-quick">${quick.map(([k, i, label]) => `<button type="button" data-quick="${k}">${R.icon(i)}${label}</button>`).join('')}</div>
 					</div>
-
-					<div class="rm-brand-right">
-						<div class="rm-header-info-chips">
-							<div class="rm-info-chip" title="${__('Today\'s Date')}">
-								<i class="fa fa-calendar text-muted"></i>
-								<span id="dash-current-date">${todayFormatted}</span>
-							</div>
-							<div class="rm-info-chip" title="${__('Last Synced with Store')}">
-								<i class="fa fa-clock-o text-muted"></i>
-								<span>${__("Updated")} <strong class="rm-last-updated" id="dash-last-updated">${frappe.datetime.now_time()}</strong></span>
-							</div>
-							<button type="button" class="btn btn-sm btn-default rm-btn-refresh-dash" id="dash-btn-refresh">
-								<i class="fa fa-refresh"></i>
-								<span>${__("Refresh")}</span>
-							</button>
-						</div>
-					</div>
-				</header>
-
-				<!-- Live Customer Service Alerts Banner -->
-				<section class="rm-section-block" id="dash-live-alerts-section" style="display: none; margin-bottom: 1.25rem;">
-					<div class="rm-section-header" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.65rem;">
-						<span class="rm-section-title" style="color: #0f172a; font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; gap: 8px;">
-							<span class="rm-pulse-dot" style="background: #ef4444; width: 10px; height: 10px; border-radius: 50%; display: inline-block;"></span>
-							<i class="fa fa-bell text-danger"></i> ${__("Active Table Alerts & Requests")}
-						</span>
-						<span class="rm-section-hint" id="dash-alerts-count" style="font-size: 0.82rem; color: #64748b; font-weight: 600;">${__("Real-time guest requests from table QR orders")}</span>
-					</div>
-					<div class="rm-dashboard-alerts-grid" id="dash-alerts-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.85rem;">
-					</div>
+					<nav class="d-flow" aria-label="${__('Orders today')}"></nav>
 				</section>
-
-				<!-- Quick Actions Navigation Bar -->
-				<section class="rm-section-block">
-					<div class="rm-section-header">
-						<span class="rm-section-title"><i class="fa fa-bolt text-warning"></i> ${__("Quick Actions")}</span>
-						<span class="rm-section-hint">${__("Fast navigation across all restaurant modules")}</span>
-					</div>
-					<div class="rm-quick-actions-grid">
-						<div class="rm-action-card action-new-order" data-action="new-order" title="${__('Open POS / Place New Order')}">
-							<div class="action-icon-wrapper"><i class="fa fa-plus-circle"></i></div>
-							<div class="action-text">
-								<div class="action-title">${__("New Order")}</div>
-								<div class="action-desc">${__("POS Checkout")}</div>
-							</div>
-						</div>
-
-						<div class="rm-action-card action-floor" data-action="floor-management" title="${__('Floor & Table Management')}">
-							<div class="action-icon-wrapper"><i class="fa fa-th-large"></i></div>
-							<div class="action-text">
-								<div class="action-title">${__("Floor & Tables")}</div>
-								<div class="action-desc">${__("20 Tables Map")}</div>
-							</div>
-						</div>
-
-						<div class="rm-action-card action-menu" data-action="menu-management" title="${__('Menu & Recipe Stock')}">
-							<div class="action-icon-wrapper"><i class="fa fa-book"></i></div>
-							<div class="action-text">
-								<div class="action-title">${__("Menu Management")}</div>
-								<div class="action-desc">${__("Dishes & Stock")}</div>
-							</div>
-						</div>
-
-						<div class="rm-action-card action-orders" data-action="order-management" title="${__('Live Order Management')}">
-							<div class="action-icon-wrapper"><i class="fa fa-list-alt"></i></div>
-							<div class="action-text">
-								<div class="action-title">${__("Order Management")}</div>
-								<div class="action-desc">${__("Dining Tickets")}</div>
-							</div>
-						</div>
-
-						<div class="rm-action-card action-kds" data-action="kitchen-display" title="${__('Kitchen Display System')}">
-							<div class="action-icon-wrapper"><i class="fa fa-fire"></i></div>
-							<div class="action-text">
-								<div class="action-title">${__("Kitchen Display")}</div>
-								<div class="action-desc">${__("Live KDS Queue")}</div>
-							</div>
-						</div>
-
-						<div class="rm-action-card action-billing" data-action="billing-payments" title="${__('Billing & Cash/UPI Payments')}">
-							<div class="action-icon-wrapper"><i class="fa fa-credit-card"></i></div>
-							<div class="action-text">
-								<div class="action-title">${__("Billing & Payments")}</div>
-								<div class="action-desc">${__("Invoicing & Cash/UPI")}</div>
-							</div>
-						</div>
-
-						<div class="rm-action-card action-customers" data-action="customer-management" title="${__('Centralized Customer Registry')}">
-							<div class="action-icon-wrapper"><i class="fa fa-users"></i></div>
-							<div class="action-text">
-								<div class="action-title">${__("Customer Management")}</div>
-								<div class="action-desc">${__("Registry & Visits")}</div>
-							</div>
-						</div>
-
-						<div class="rm-action-card action-reports" data-action="reports" title="${__('Restaurant Reports & Analytics')}">
-							<div class="action-icon-wrapper"><i class="fa fa-bar-chart"></i></div>
-							<div class="action-text">
-								<div class="action-title">${__("Reports")}</div>
-								<div class="action-desc">${__("Sales & POS Register")}</div>
-							</div>
-						</div>
-
-						<div class="rm-action-card action-inventory" data-action="inventory" title="${__('Inventory & Warehouse Management')}">
-							<div class="action-icon-wrapper"><i class="fa fa-cubes"></i></div>
-							<div class="action-text">
-								<div class="action-title">${__("Inventory")}</div>
-								<div class="action-desc">${__("Stock & Batches")}</div>
-							</div>
-						</div>
-					</div>
-				</section>
-
-				<!-- Operations KPIs 8-Card Grid -->
-				<section class="rm-section-block">
-					<div class="rm-section-header">
-						<span class="rm-section-title"><i class="fa fa-dashboard text-primary"></i> ${__("Restaurant Operations KPIs")}</span>
-						<span class="rm-section-hint">${__("Live operational metrics derived directly from RestaurantStore")}</span>
-					</div>
-					<div class="rm-kpi-grid">
-						<!-- 1. Today's Revenue -->
-						<div class="rm-kpi-card kpi-revenue" data-action="billing-payments" title="${__('Click to view Billing & Payments')}">
-							<div class="rm-kpi-header">
-								<span class="rm-kpi-title">${__("Today's Revenue")}</span>
-								<div class="rm-kpi-icon"><i class="fa fa-inr"></i></div>
-							</div>
-							<div class="rm-kpi-value" id="kpi-today-revenue">₹0</div>
-							<div class="rm-kpi-footer">
-								<span class="rm-kpi-badge badge-positive" id="kpi-revenue-growth">--</span>
-								<span>${__("vs yesterday")}</span>
-							</div>
-						</div>
-
-						<!-- 2. Today's Orders -->
-						<div class="rm-kpi-card kpi-orders" data-action="order-management" title="${__('Click to view Order Management')}">
-							<div class="rm-kpi-header">
-								<span class="rm-kpi-title">${__("Today's Orders")}</span>
-								<div class="rm-kpi-icon"><i class="fa fa-shopping-bag"></i></div>
-							</div>
-							<div class="rm-kpi-value" id="kpi-today-orders">0</div>
-							<div class="rm-kpi-footer">
-								<span class="rm-kpi-badge badge-neutral" id="kpi-completed-orders">--</span>
-								<span>${__("served/completed")}</span>
-							</div>
-						</div>
-
-						<!-- 3. Active Orders -->
-						<div class="rm-kpi-card kpi-active-orders" data-action="order-management" title="${__('Click to view Active Orders')}">
-							<div class="rm-kpi-header">
-								<span class="rm-kpi-title">${__("Active Orders")}</span>
-								<div class="rm-kpi-icon"><i class="fa fa-clock-o"></i></div>
-							</div>
-							<div class="rm-kpi-value" id="kpi-active-orders">0</div>
-							<div class="rm-kpi-footer">
-								<span class="rm-kpi-badge badge-neutral">${__("In dining room")}</span>
-								<span>${__("cooking / dining")}</span>
-							</div>
-						</div>
-
-						<!-- 4. Active Tables -->
-						<div class="rm-kpi-card kpi-tables" data-action="floor-management" title="${__('Click to view Floor Plan')}">
-							<div class="rm-kpi-header">
-								<span class="rm-kpi-title">${__("Active Tables")}</span>
-								<div class="rm-kpi-icon"><i class="fa fa-cutlery"></i></div>
-							</div>
-							<div class="rm-kpi-value" id="kpi-active-tables">0</div>
-							<div class="rm-kpi-footer">
-								<span class="rm-kpi-badge badge-neutral" id="kpi-occupancy-rate">--</span>
-								<span>${__("occupancy rate")}</span>
-							</div>
-						</div>
-
-						<!-- 5. Available Tables -->
-						<div class="rm-kpi-card kpi-avail-tables" data-action="floor-management" title="${__('Click to view Floor Plan')}">
-							<div class="rm-kpi-header">
-								<span class="rm-kpi-title">${__("Available Tables")}</span>
-								<div class="rm-kpi-icon"><i class="fa fa-check-circle"></i></div>
-							</div>
-							<div class="rm-kpi-value" id="kpi-available-tables">0</div>
-							<div class="rm-kpi-footer">
-								<span class="rm-kpi-badge badge-positive" id="kpi-available-display">${__("Ready to seat")}</span>
-								<span>${__("out of 20 total")}</span>
-							</div>
-						</div>
-
-						<!-- 6. Pending Kitchen Orders -->
-						<div class="rm-kpi-card kpi-kitchen" data-action="kitchen-display" title="${__('Click to view Kitchen Display System')}">
-							<div class="rm-kpi-header">
-								<span class="rm-kpi-title">${__("Pending Kitchen")}</span>
-								<div class="rm-kpi-icon"><i class="fa fa-fire"></i></div>
-							</div>
-							<div class="rm-kpi-value" id="kpi-kitchen-orders">0</div>
-							<div class="rm-kpi-footer">
-								<span class="rm-kpi-badge badge-neutral" id="kpi-avg-prep-time">--</span>
-								<span>${__("in kitchen queue")}</span>
-							</div>
-						</div>
-
-						<!-- 7. Paid Bills -->
-						<div class="rm-kpi-card kpi-paid-bills" data-action="billing-payments" title="${__('Click to view Paid Bills')}">
-							<div class="rm-kpi-header">
-								<span class="rm-kpi-title">${__("Paid Bills")}</span>
-								<div class="rm-kpi-icon"><i class="fa fa-check-square-o"></i></div>
-							</div>
-							<div class="rm-kpi-value" id="kpi-paid-bills">0</div>
-							<div class="rm-kpi-footer">
-								<span class="rm-kpi-badge badge-positive">${__("Cleared")}</span>
-								<span>${__("settled bills")}</span>
-							</div>
-						</div>
-
-						<!-- 8. Pending Payments -->
-						<div class="rm-kpi-card kpi-pending-bills" data-action="billing-payments" title="${__('Click to view Pending Payments')}">
-							<div class="rm-kpi-header">
-								<span class="rm-kpi-title">${__("Pending Payments")}</span>
-								<div class="rm-kpi-icon"><i class="fa fa-hourglass-half"></i></div>
-							</div>
-							<div class="rm-kpi-value" id="kpi-pending-payments">0</div>
-							<div class="rm-kpi-footer">
-								<span class="rm-kpi-badge badge-neutral">${__("Unsettled")}</span>
-								<span>${__("awaiting bill / pay")}</span>
-							</div>
-						</div>
-					</div>
-				</section>
-
-				<!-- Analytics Row 1: Weekly Sales & Table Occupancy Breakdown -->
-				<div class="rm-dashboard-row">
-					<!-- Sales Analytics Card -->
-					<div class="rm-card">
-						<div class="rm-card-header">
-							<div class="rm-card-header-left">
-								<h3 class="rm-card-title">
-									<i class="fa fa-bar-chart" style="color: #4f46e5;"></i>
-									${__("Weekly Sales Analytics")}
-								</h3>
-								<p class="rm-card-subtitle">${__("Historical baseline + live today revenue across 7 days")}</p>
-							</div>
-							<span class="rm-card-badge" id="sales-weekly-total">₹0 Total</span>
-						</div>
-						<div class="rm-card-body">
-							<div class="rm-sales-chart-container" id="rm-sales-chart"></div>
-						</div>
-					</div>
-
-					<!-- Table Status & Floor Sections Breakdown -->
-					<div class="rm-card">
-						<div class="rm-card-header">
-							<div class="rm-card-header-left">
-								<h3 class="rm-card-title">
-									<i class="fa fa-pie-chart" style="color: #059669;"></i>
-									${__("Table Occupancy & Sections")}
-								</h3>
-								<p class="rm-card-subtitle">${__("Seating distribution across Main Hall, Patio & Terrace")}</p>
-							</div>
-							<a class="rm-card-badge" href="/desk/restaurant-floor-management" style="text-decoration: none;" id="tables-total-badge">
-								20 Tables &bull; ${__("Floor Plan")} <i class="fa fa-arrow-right"></i>
-							</a>
-						</div>
-						<div class="rm-card-body">
-							<div class="rm-table-status-container">
-								<div class="rm-donut-chart-container" id="rm-table-chart"></div>
-								<div class="rm-table-meters" id="rm-table-meters"></div>
-								<div class="rm-zones-list" id="rm-zones-list"></div>
-							</div>
-						</div>
-					</div>
-				</div>
-
-				<!-- Analytics Row 2: Live Kitchen Queue & Popular Dishes -->
-				<div class="rm-dashboard-row">
-					<!-- Kitchen Queue Card -->
-					<div class="rm-card">
-						<div class="rm-card-header">
-							<div class="rm-card-header-left">
-								<h3 class="rm-card-title">
-									<i class="fa fa-fire" style="color: #ea580c;"></i>
-									${__("Kitchen Queue")}
-								</h3>
-								<p class="rm-card-subtitle">${__("Live tickets currently being prepared in the kitchen")}</p>
-							</div>
-							<a class="rm-card-badge" href="/desk/restaurant-kitchen-display" style="text-decoration: none;">
-								${__("Open KDS")} <i class="fa fa-arrow-right"></i>
-							</a>
-						</div>
-						<div class="rm-card-body" style="padding: 0;">
-							<div class="rm-kitchen-queue-container" id="rm-kitchen-queue-list">
-								<div class="text-center text-muted" style="padding: 2rem;">
-									${__("Loading kitchen queue...")}
-								</div>
-							</div>
-						</div>
-					</div>
-
-					<!-- Popular Dishes Card -->
-					<div class="rm-card">
-						<div class="rm-card-header">
-							<div class="rm-card-header-left">
-								<h3 class="rm-card-title">
-									<i class="fa fa-star" style="color: #d97706;"></i>
-									${__("Popular Dishes")}
-								</h3>
-								<p class="rm-card-subtitle">${__("Top highest selling menu items computed from shared orders")}</p>
-							</div>
-							<span class="rm-card-badge">${__("Top 5")}</span>
-						</div>
-						<div class="rm-card-body">
-							<div class="rm-dishes-list" id="rm-dishes-list">
-								<div class="text-center text-muted" style="padding: 2rem;">
-									${__("Loading popular dishes...")}
-								</div>
-							</div>
-						</div>
-					</div>
-				</div>
-
-				<!-- Analytics Row 3: Recent Orders Table -->
-				<div class="rm-section-block">
-					<div class="rm-card">
-						<div class="rm-card-header">
-							<div class="rm-card-header-left">
-								<h3 class="rm-card-title">
-									<i class="fa fa-list-alt" style="color: #0284c7;"></i>
-									${__("Recent Orders")}
-								</h3>
-								<p class="rm-card-subtitle">${__("Live dining room order tickets, guest info, and settlement status")}</p>
-							</div>
-							<a class="rm-card-badge" href="/desk/restaurant-order-management" style="text-decoration: none;">
-								${__("View All Orders")} <i class="fa fa-arrow-right"></i>
-							</a>
-						</div>
-						<div class="rm-card-body" style="padding: 0;">
-							<div class="rm-table-wrapper">
-								<table class="rm-orders-table">
-									<thead>
-										<tr>
-											<th>${__("Order ID")}</th>
-											<th>${__("Table / Area")}</th>
-											<th>${__("Customer")}</th>
-											<th>${__("Items & Amount")}</th>
-											<th>${__("Order Status")}</th>
-											<th>${__("Payment")}</th>
-											<th>${__("Time")}</th>
-										</tr>
-									</thead>
-									<tbody id="rm-orders-tbody">
-										<tr>
-											<td colspan="7" class="text-center text-muted" style="padding: 2rem;">
-												${__("Loading recent orders...")}
-											</td>
-										</tr>
-									</tbody>
-								</table>
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		`).appendTo(this.page.main);
-	}
-
-	bind_events() {
-		let me = this;
-
-		// Refresh button
-		this.container.on('click', '#dash-btn-refresh', function () {
-			let $btn = $(this);
-			$btn.prop('disabled', true).find('i').addClass('fa-spin');
-			me.fetch_data(false, () => {
-				$btn.prop('disabled', false).find('i').removeClass('fa-spin');
-			});
-		});
-
-		// Quick Actions click handlers
-		this.container.on('click', '.rm-action-card', function () {
-			let action = $(this).data('action');
-			me.handle_quick_action(action);
-		});
-
-		// KPI Cards click handlers
-		this.container.on('click', '.rm-kpi-card', function () {
-			let action = $(this).data('action');
-			if (action) {
-				me.handle_quick_action(action);
-			}
-		});
-
-		// Live Alert buttons click handlers
-		this.container.on('click', '.btn-dash-goto-floor', function () {
-			frappe.set_route('restaurant-floor-management');
-		});
-
-		this.container.on('click', '.btn-dash-goto-billing', function () {
-			frappe.set_route('restaurant-billing-payments');
-		});
-	}
-
-	handle_quick_action(action) {
-		switch (action) {
-			case 'new-order':
-				if (frappe.restaurant && typeof frappe.restaurant.open_pos_dialog === 'function') {
-					frappe.restaurant.open_pos_dialog({
-						on_success: function () {
-							me.refresh();
-						}
-					});
-				} else {
-					frappe.set_route('restaurant-order-management', 'new-order');
-				}
-				break;
-			case 'floor-management':
+				<section class="d-hours d-card"></section>
+				<section class="d-kitchen d-card"></section>
+				<section class="d-dishes"></section>
+				<section class="d-arrivals d-card"></section>
+				<section class="d-money d-card"></section>
+				<section class="d-orders d-card"></section>
+			</div>`).appendTo(page.main.empty());
+		const me = this;
+		this.$el
+			.on('click', '[data-go]', function () { frappe.set_route(this.dataset.go); })
+			.on('click', '[data-area]', function () { me.area = this.dataset.area; me.render_plan(me.data); })
+			.on('click', '[data-table]', function () {
+				R.focus_table = this.dataset.table;
 				frappe.set_route('restaurant-floor-management');
-				break;
-			case 'menu-management':
-				frappe.set_route('restaurant-menu-management');
-				break;
-			case 'order-management':
-				frappe.set_route('restaurant-order-management');
-				break;
-			case 'kitchen-display':
-				frappe.set_route('restaurant-kitchen-display');
-				break;
-			case 'billing-payments':
-				frappe.set_route('restaurant-billing-payments');
-				break;
-			case 'customer-management':
-				this.open_customer_registry_dialog();
-				break;
-			case 'reports':
-				frappe.set_route('restaurant-reports');
-				break;
-			case 'inventory':
-				frappe.set_route('restaurant-inventory');
-				break;
-			default:
-				console.warn('Unknown quick action:', action);
-		}
-	}
-
-	open_customer_registry_dialog() {
-		let me = this;
-		let d = new frappe.ui.Dialog({
-			title: __('RestroSphere — Customer Registry'),
-			size: 'large',
-			fields: [
-				{
-					fieldname: 'search_query',
-					label: __('Search Customer'),
-					fieldtype: 'Data',
-					placeholder: __('Search by Name or 10-digit Mobile...'),
-					onchange: function () {
-						load_customer_data(this.get_value());
-					}
-				},
-				{
-					fieldname: 'customers_html',
-					fieldtype: 'HTML'
-				}
-			],
-			primary_action_label: __('Register New Customer'),
-			primary_action: function () {
-				d.hide();
-				me.open_register_customer_dialog(() => {
-					me.open_customer_registry_dialog();
-				});
-			}
-		});
-
-		function load_customer_data(query) {
-			let $wrapper = d.get_field('customers_html').$wrapper;
-			$wrapper.html(`
-				<div class="text-center text-muted" style="padding: 2rem;">
-					<i class="fa fa-spinner fa-spin"></i> ${__('Loading customer records...')}
-				</div>
-			`);
-
-			frappe.call({
-				method: 'restaurant_management.restaurant_management.page.restaurant_dashboard.restaurant_dashboard.get_customers',
-				args: { search: query || '' },
-				callback: function (r) {
-					let list = r.message || [];
-					if (!list.length) {
-						$wrapper.html(`
-							<div class="text-center text-muted" style="padding: 2.5rem 1rem;">
-								<i class="fa fa-user-times" style="font-size: 2rem; margin-bottom: 0.5rem; display: block; opacity: 0.4;"></i>
-								${__('No customer records found.')}
-							</div>
-						`);
-						return;
-					}
-
-					let rowsHtml = list.map(c => `
-						<tr>
-							<td><strong style="color: #0f172a;">${c.customer_id}</strong></td>
-							<td><span style="font-weight: 500;">${frappe.utils.escape_html(c.name)}</span></td>
-							<td><span style="font-family: monospace; font-size: 0.9rem;">${c.mobile}</span></td>
-							<td><span class="badge badge-light" style="font-weight: 600;">${c.total_visits} ${__('visits')}</span></td>
-							<td><strong style="color: #059669;">${c.formatted_spent}</strong></td>
-							<td><span class="text-muted" style="font-size: 0.8rem;">${c.last_visit || '--'}</span></td>
-							<td class="text-right">
-								<button type="button" class="btn btn-xs btn-default btn-view-history" data-id="${c.customer_id}" data-name="${frappe.utils.escape_html(c.name)}">
-									<i class="fa fa-history"></i> ${__('Orders')}
-								</button>
-							</td>
-						</tr>
-					`).join('');
-
-					$wrapper.html(`
-						<div style="max-height: 380px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px;">
-							<table class="table table-hover table-condensed" style="margin-bottom: 0; font-size: 0.85rem;">
-								<thead style="background: #f8fafc; position: sticky; top: 0; z-index: 1;">
-									<tr>
-										<th>${__('ID')}</th>
-										<th>${__('Customer Name')}</th>
-										<th>${__('Mobile Number')}</th>
-										<th>${__('Visits')}</th>
-										<th>${__('Total Spent')}</th>
-										<th>${__('Last Visit')}</th>
-										<th class="text-right">${__('Action')}</th>
-									</tr>
-								</thead>
-								<tbody>
-									${rowsHtml}
-								</tbody>
-							</table>
-						</div>
-					`);
-
-					$wrapper.find('.btn-view-history').on('click', function () {
-						let cid = $(this).data('id');
-						let cname = $(this).data('name');
-						me.view_customer_history(cid, cname);
-					});
-				}
+			})
+			.on('click', '[data-quick]', function () {
+				if (this.dataset.quick === 'takeaway') R.open_pos_dialog({ service: 'Takeaway', on_success: () => me.refresh() });
+				else if (this.dataset.quick === 'book') window.open('/book', '_blank');
+				else if (this.dataset.quick === 'pay') frappe.set_route('restaurant-billing-payments');
+				else me.pick_qr();
 			});
-		}
-
-		d.show();
-		load_customer_data('');
 	}
 
-	open_register_customer_dialog(callback) {
-		let d = new frappe.ui.Dialog({
-			title: __('Register New Customer — RestroSphere'),
-			fields: [
-				{
-					fieldname: 'name',
-					label: __('Full Name'),
-					fieldtype: 'Data',
-					reqd: 1,
-					placeholder: __('e.g. Vikram Sharma')
-				},
-				{
-					fieldname: 'mobile',
-					label: __('Mobile Number (10 digits)'),
-					fieldtype: 'Data',
-					reqd: 1,
-					placeholder: __('e.g. 9876543210')
-				}
-			],
-			primary_action_label: __('Save Customer'),
-			primary_action: function (values) {
-				frappe.call({
-					method: 'restaurant_management.restaurant_management.services.restaurant_store.api_register_customer',
-					args: {
-						name: values.name,
-						mobile: values.mobile
-					},
-					callback: function (r) {
-						if (r.message) {
-							frappe.show_alert({
-								message: __('Customer {0} registered successfully!', [r.message.name]),
-								indicator: 'green'
-							});
-							d.hide();
-							if (callback) callback();
-						}
-					}
-				});
-			}
-		});
-		d.show();
+	start() {
+		this.stop();
+		this.refresh();
+		this.timer = setInterval(() => this.refresh(), 5000);
 	}
 
-	view_customer_history(customerId, customerName) {
-		frappe.call({
-			method: 'restaurant_management.restaurant_management.services.restaurant_store.api_get_customer_history',
-			args: { customer_id_or_mobile: customerId },
-			callback: function (r) {
-				let history = r.message;
-				if (!history) return;
-
-				let ordersHtml = (history.orders || []).map(o => `
-					<div style="display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 0; border-bottom: 1px solid #f1f5f9;">
-						<div>
-							<strong style="color: #0f172a;">${o.order_id}</strong>
-							<span style="margin-left: 0.5rem; font-size: 0.8rem; color: #64748b;">Table ${o.table_no}</span>
-							<div style="font-size: 0.78rem; color: #64748b;">${(o.items || []).map(i => i.qty + 'x ' + i.name).join(', ')}</div>
-						</div>
-						<div style="text-align: right;">
-							<div style="font-weight: 700; color: #0f172a;">${o.formatted_amount}</div>
-							<span class="rm-status-badge ${o.badge_class || 'badge-neutral'}" style="font-size: 0.7rem;">${o.status}</span>
-						</div>
-					</div>
-				`).join('');
-
-				let favoritesHtml = (history.favorite_dishes || []).map(f => `
-					<span class="badge badge-light" style="margin-right: 0.35rem; margin-bottom: 0.35rem; padding: 0.35rem 0.6rem; border: 1px solid #e2e8f0;">
-						${f.name} <strong style="color: #4f46e5;">(${f.count})</strong>
-					</span>
-				`).join('');
-
-				let d = new frappe.ui.Dialog({
-					title: __('Customer History: {0}', [customerName]),
-					fields: [
-						{
-							fieldname: 'summary_html',
-							fieldtype: 'HTML'
-						}
-					]
-				});
-
-				d.get_field('summary_html').$wrapper.html(`
-					<div style="padding: 0.5rem 0;">
-						<div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
-							<div style="flex: 1; background: #f8fafc; padding: 0.75rem; border-radius: 8px; border: 1px solid #e2e8f0; text-align: center;">
-								<div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600;">${__("Total Spent")}</div>
-								<div style="font-size: 1.25rem; font-weight: 700; color: #059669;">${history.formatted_total_spent}</div>
-							</div>
-							<div style="flex: 1; background: #f8fafc; padding: 0.75rem; border-radius: 8px; border: 1px solid #e2e8f0; text-align: center;">
-								<div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600;">${__("Total Orders")}</div>
-								<div style="font-size: 1.25rem; font-weight: 700; color: #0f172a;">${history.total_orders}</div>
-							</div>
-							<div style="flex: 1; background: #f8fafc; padding: 0.75rem; border-radius: 8px; border: 1px solid #e2e8f0; text-align: center;">
-								<div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600;">${__("Total Visits")}</div>
-								<div style="font-size: 1.25rem; font-weight: 700; color: #4f46e5;">${history.customer.total_visits || 1}</div>
-							</div>
-						</div>
-
-						${favoritesHtml ? `
-							<div style="margin-bottom: 1rem;">
-								<div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600; margin-bottom: 0.4rem;">
-									${__("Favorite Dishes")}
-								</div>
-								<div>${favoritesHtml}</div>
-							</div>
-						` : ''}
-
-						<div style="font-size: 0.75rem; text-transform: uppercase; color: #64748b; font-weight: 600; margin-bottom: 0.4rem;">
-							${__("Order History")}
-						</div>
-						<div style="max-height: 240px; overflow-y: auto;">
-							${ordersHtml || `<div class="text-muted text-center" style="padding: 1rem;">${__("No previous orders found.")}</div>`}
-						</div>
-					</div>
-				`);
-				d.show();
-			}
-		});
+	stop() {
+		clearInterval(this.timer);
 	}
 
-	open_reports_dialog() {
-		let d = new frappe.ui.Dialog({
-			title: __('Restaurant Reports & Audits'),
-			fields: [
-				{
-					fieldname: 'reports_html',
-					fieldtype: 'HTML'
-				}
-			]
-		});
-
-		d.get_field('reports_html').$wrapper.html(`
-			<div style="display: flex; flex-direction: column; gap: 0.75rem; padding: 0.5rem 0;">
-				<div class="rm-report-link-card" onclick="frappe.set_route('query-report', 'POS Register');" style="cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.1rem; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; transition: all 0.15s ease;">
-					<div style="display: flex; align-items: center; gap: 0.85rem;">
-						<div style="width: 38px; height: 38px; border-radius: 8px; background: #ede9fe; color: #6d28d9; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
-							<i class="fa fa-book"></i>
-						</div>
-						<div>
-							<strong style="color: #0f172a; font-size: 0.95rem;">${__("POS Register Report")}</strong>
-							<div style="font-size: 0.8rem; color: #64748b;">${__("Official cashier register and reconciled daily sales")}</div>
-						</div>
-					</div>
-					<i class="fa fa-chevron-right text-muted"></i>
-				</div>
-
-				<div class="rm-report-link-card" onclick="frappe.set_route('restaurant-billing-payments');" style="cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.1rem; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; transition: all 0.15s ease;">
-					<div style="display: flex; align-items: center; gap: 0.85rem;">
-						<div style="width: 38px; height: 38px; border-radius: 8px; background: #d1fae5; color: #059669; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
-							<i class="fa fa-money"></i>
-						</div>
-						<div>
-							<strong style="color: #0f172a; font-size: 0.95rem;">${__("Billing & Invoicing Ledger")}</strong>
-							<div style="font-size: 0.8rem; color: #64748b;">${__("Breakdown by Cash, UPI, and Card transactions")}</div>
-						</div>
-					</div>
-					<i class="fa fa-chevron-right text-muted"></i>
-				</div>
-
-				<div class="rm-report-link-card" onclick="frappe.set_route('restaurant-management');" style="cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.1rem; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; transition: all 0.15s ease;">
-					<div style="display: flex; align-items: center; gap: 0.85rem;">
-						<div style="width: 38px; height: 38px; border-radius: 8px; background: #e0f2fe; color: #0284c7; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
-							<i class="fa fa-th"></i>
-						</div>
-						<div>
-							<strong style="color: #0f172a; font-size: 0.95rem;">${__("Restaurant Workspace Hub")}</strong>
-							<div style="font-size: 0.8rem; color: #64748b;">${__("System shortcuts, master doctypes, and analytics")}</div>
-						</div>
-					</div>
-					<i class="fa fa-chevron-right text-muted"></i>
-				</div>
-			</div>
-		`);
-		d.show();
+	async refresh() {
+		const r = await frappe.call({ method: 'restaurant_management.restaurant_management.page.restaurant_dashboard.restaurant_dashboard.get_dashboard_data' });
+		const seen = JSON.stringify(r.message);
+		if (!r.message || seen === this.seen) return;
+		this.seen = seen;
+		this.data = r.message;
+		this.render(r.message);
 	}
 
-	refresh() {
-		this.fetch_data();
+	/* The floor screen owns the printable QR stand, so choose a table here and open it there. */
+	pick_qr() {
+		frappe.prompt([{ fieldname: 'table', fieldtype: 'Select', reqd: 1, label: __('Table'), options: this.data.live_tables.map(t => t.table_no), default: this.data.live_tables[0].table_no }], v => {
+			frappe.restaurant.focus_table = v.table;
+			frappe.restaurant.focus_qr = true;
+			frappe.set_route('restaurant-floor-management');
+		}, __('Table QR code'), __('Show the code'));
 	}
 
-	fetch_data(silent = false, onComplete = null) {
-		let me = this;
-		frappe.call({
-			method: 'restaurant_management.restaurant_management.page.restaurant_dashboard.restaurant_dashboard.get_dashboard_data',
-			callback: function (r) {
-				if (r.message) {
-					me.cached_data = r.message;
-					me.render_dashboard(r.message);
-				}
-				if (onComplete) onComplete();
-			},
-			error: function (err) {
-				if (!silent) {
-					frappe.msgprint(__('Failed to load Restaurant Dashboard data.'));
-				}
-				console.error(err);
-				if (onComplete) onComplete();
-			}
-		});
-	}
-
-	render_dashboard(data) {
-		this.container.find('#dash-last-updated').text(frappe.datetime.now_time());
-		this.container.find('#dash-current-date').text(this.get_formatted_today_date());
-
-		// Restaurant Info
-		if (data.restaurant_info) {
-			$('#dash-restaurant-name').text(data.restaurant_info.name || 'RESTROSPHERE');
-			if (data.restaurant_info.subtitle) {
-				$('#dash-restaurant-subtitle').text(data.restaurant_info.subtitle);
-			}
-			if (data.restaurant_info.location) {
-				$('#dash-restaurant-location .location-text').text(data.restaurant_info.location);
-			}
-		}
-
-		this.render_alerts(data.alerts);
-		this.render_kpis(data.kpis);
-		this.render_sales_chart(data.sales_analytics);
-		this.render_table_status(data.table_status);
-		this.render_kitchen_queue(data.kitchen_queue);
-		this.render_popular_dishes(data.popular_dishes);
-		this.render_recent_orders(data.recent_orders);
-	}
-
-	render_alerts(alerts) {
-		const $section = $('#dash-live-alerts-section');
-		const $grid = $('#dash-alerts-grid');
-		if (!alerts || !alerts.length) {
-			$section.hide();
-			$grid.empty();
+	count_to(el, value) {
+		const from = this.shown || 0;
+		this.shown = value;
+		cancelAnimationFrame(this.counting);
+		if (from === value || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) {
+			el.textContent = frappe.restaurant.money(value);
 			return;
 		}
-
-		let html = '';
-		alerts.forEach(al => {
-			if (al.type === 'waiter') {
-				html += `
-					<div class="rm-dash-alert-card rm-dash-alert-waiter" data-table="${al.table_no}" data-type="waiter" style="background: #fffbeb; border: 1.5px solid #f59e0b; border-left: 5px solid #d97706; border-radius: 8px; padding: 12px 14px; box-shadow: 0 2px 4px rgba(245, 158, 11, 0.15); display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-						<div style="display: flex; align-items: center; gap: 10px;">
-							<div style="background: #fef3c7; color: #b45309; width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0;">
-								<i class="fa fa-bell"></i>
-							</div>
-							<div>
-								<div style="font-weight: 800; color: #92400e; font-size: 0.95rem;">
-									Table ${al.table_no}: Waiter Assistance Requested
-								</div>
-								<div style="font-size: 0.8rem; color: #b45309; margin-top: 2px;">
-									<i class="fa fa-clock-o"></i> Requested at <strong>${al.time_str || al.requested_at}</strong>
-								</div>
-							</div>
-						</div>
-						<div style="display: flex; gap: 6px; flex-shrink: 0;">
-							<button type="button" class="btn btn-xs btn-default btn-dash-goto-floor" data-table="${al.table_no}" style="font-size: 0.75rem; font-weight: 700; color: #92400e; border-color: #fcd34d;">
-								<i class="fa fa-th-large"></i> ${__('Floor')}
-							</button>
-						</div>
-					</div>
-				`;
-			} else if (al.type === 'bill') {
-				html += `
-					<div class="rm-dash-alert-card rm-dash-alert-bill" data-table="${al.table_no}" data-type="bill" style="background: #eff6ff; border: 1.5px solid #3b82f6; border-left: 5px solid #2563eb; border-radius: 8px; padding: 12px 14px; box-shadow: 0 2px 4px rgba(59, 130, 246, 0.15); display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-						<div style="display: flex; align-items: center; gap: 10px;">
-							<div style="background: #dbeafe; color: #1e40af; width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0;">
-								<i class="fa fa-file-text-o"></i>
-							</div>
-							<div>
-								<div style="font-weight: 800; color: #1e40af; font-size: 0.95rem;">
-									Table ${al.table_no}: Bill Requested by Guest
-								</div>
-								<div style="font-size: 0.8rem; color: #1d4ed8; margin-top: 2px;">
-									<i class="fa fa-clock-o"></i> Requested at <strong>${al.time_str || al.requested_at}</strong>
-								</div>
-							</div>
-						</div>
-						<div style="display: flex; gap: 6px; flex-shrink: 0;">
-							<button type="button" class="btn btn-xs btn-default btn-dash-goto-billing" data-table="${al.table_no}" data-order-id="${al.order_id || ''}" style="font-size: 0.75rem; font-weight: 700; color: #1e40af; border-color: #bfdbfe;">
-								<i class="fa fa-credit-card"></i> ${__('Billing')}
-							</button>
-						</div>
-					</div>
-				`;
-			}
-		});
-
-		$grid.html(html);
-		$section.show();
+		const begin = performance.now();
+		const step = now => {
+			const p = Math.min(1, (now - begin) / 900);
+			el.textContent = frappe.restaurant.money(p === 1 ? value : Math.round(from + (value - from) * (1 - (1 - p) ** 4)));
+			if (p < 1) this.counting = requestAnimationFrame(step);
+		};
+		this.counting = requestAnimationFrame(step);
 	}
 
-	render_kpis(kpis) {
-		if (!kpis) return;
-		// 1. Today's Revenue
-		$('#kpi-today-revenue').text(kpis.formatted_revenue || '₹0');
-		const growthVal = kpis.revenue_growth;
-		const $growthBadge = $('#kpi-revenue-growth');
-		if ($growthBadge.length) {
-			$growthBadge.removeClass('badge-positive badge-negative badge-neutral');
-			if (growthVal === null || growthVal === undefined || growthVal === '') {
-				$growthBadge.text('--').addClass('badge-neutral');
-			} else {
-				$growthBadge.text(growthVal);
-				const strGrowth = String(growthVal);
-				if (strGrowth.startsWith('+')) {
-					$growthBadge.addClass('badge-positive');
-				} else if (strGrowth.startsWith('-')) {
-					$growthBadge.addClass('badge-negative');
-				} else {
-					$growthBadge.addClass('badge-neutral');
-				}
-			}
-		}
-
-		// 2. Today's Orders
-		$('#kpi-today-orders').text(kpis.today_orders || kpis.total_orders || 0);
-		$('#kpi-completed-orders').text(`${kpis.completed_orders || 0} ${__('served')}`);
-
-		// 3. Active Orders
-		$('#kpi-active-orders').text(kpis.active_orders || 0);
-
-		// 4. Active Tables
-		$('#kpi-active-tables').text(kpis.active_tables !== undefined ? kpis.active_tables : 0);
-		$('#kpi-occupancy-rate').text(kpis.occupancy_rate || '--');
-
-		// 5. Available Tables
-		$('#kpi-available-tables').text(kpis.available_tables !== undefined ? kpis.available_tables : 0);
-		$('#kpi-available-display').text(`${kpis.available_tables || 0} / ${kpis.total_tables || 20} ${__('free')}`);
-
-		// 6. Pending Kitchen Orders
-		$('#kpi-kitchen-orders').text(kpis.pending_kitchen_orders || 0);
-		$('#kpi-avg-prep-time').text(kpis.avg_prep_time ? __('{0} avg prep', [kpis.avg_prep_time]) : __('No prep data yet'));
-
-		// 7. Paid Bills
-		$('#kpi-paid-bills').text(kpis.paid_bills !== undefined ? kpis.paid_bills : 0);
-
-		// 8. Pending Payments
-		$('#kpi-pending-payments').text(kpis.pending_payments !== undefined ? kpis.pending_payments : 0);
+	/* One series, so the labels carry the meaning and no legend is needed. */
+	bars(points, highlight) {
+		const { money } = frappe.restaurant;
+		const top = Math.max(...points.map(p => p.value), 1);
+		return `<div class="d-bars" role="img" aria-label="${points.map(p => `${p.label}: ${money(p.value)}`).join(', ')}">${points.map((p, i) => `
+			<div class="${highlight(p, i) ? 'now' : ''} ${p.later ? 'later' : ''}" tabindex="0" data-tip="${p.label} · ${money(p.value)}"><i style="height:${p.value ? Math.max(4, p.value / top * 100) : 0}%"></i><span>${p.label}</span></div>`).join('')}</div>`;
 	}
 
-	render_sales_chart(sales) {
-		if (!sales) return;
-		$('#sales-weekly-total').text(`${sales.formatted_weekly_revenue || '₹0'} ${__("Total")}`);
-
-		const chart_container = document.getElementById('rm-sales-chart');
-		if (!chart_container) return;
-		$(chart_container).empty();
-
-		this.sales_chart = new frappe.Chart(chart_container, {
-			data: {
-				labels: sales.labels,
-				datasets: sales.datasets
-			},
-			type: 'bar',
-			height: 260,
-			colors: ['#4f46e5'],
-			axisOptions: {
-				xIsSeries: true,
-				shortenYAxisNumbers: 1
-			},
-			tooltipOptions: {
-				formatTooltipY: function (d) {
-					return '₹' + Number(d).toLocaleString('en-IN');
-				}
-			}
-		});
+	render_plan(d) {
+		const { esc, money } = frappe.restaurant;
+		const areas = [...new Set(d.live_tables.map(t => t.area))];
+		if (!areas.includes(this.area)) this.area = areas[0];
+		const here = d.live_tables.filter(t => t.area === this.area);
+		const used = Object.keys(STAGES).filter(s => s !== 'free' && here.some(t => t.stage === s));
+		this.$el.find('.d-plan').toggleClass('is-open', this.area !== PLAN_AREA).html(`
+			<div class="d-map">${here.map((t, i) => {
+				const [x, y] = (this.area === PLAN_AREA && SPOTS[t.table_no]) || OPEN_SPOTS[i % OPEN_SPOTS.length];
+				return `<button type="button" class="d-lamp stage-${t.stage}" style="left:${x}%;top:${y}%;--n:${i}" data-table="${esc(t.table_no)}" title="${esc([t.table_no, STAGES[t.stage], t.customer].filter(Boolean).join(' · '))}"><b>${esc(t.table_no.replace('T-', ''))}</b>${t.total ? `<span>${money(Math.round(t.total))}</span>` : ''}</button>`;
+			}).join('')}</div>
+			<div class="d-areas">${areas.map(a => {
+				const all = d.live_tables.filter(t => t.area === a);
+				return `<button type="button" data-area="${esc(a)}" aria-pressed="${a === this.area}">${esc(__(a))} <b>${all.filter(t => t.stage !== 'free' && t.stage !== 'reserved').length}/${all.length}</b></button>`;
+			}).join('')}</div>
+			<div class="d-key">${used.map(s => `<span class="legend-item"><i class="stage-dot stage-${s}"></i>${STAGES[s]}</span>`).join('')}</div>`);
 	}
 
-	render_table_status(table_status) {
-		if (!table_status) return;
-		$('#tables-total-badge').html(`${table_status.total || 20} ${__("Tables")} &bull; ${__("Floor Plan")} <i class="fa fa-arrow-right"></i>`);
+	render(d) {
+		const R = frappe.restaurant;
+		const { esc, money, icon } = R;
+		const k = d.kpis;
+		const find = c => this.$el.find(c);
 
-		// Render donut chart
-		const chart_container = document.getElementById('rm-table-chart');
-		if (chart_container) {
-			$(chart_container).empty();
+		find('.d-calls').html((d.alerts || []).map(a => `
+			<button type="button" class="call-${a.type}" data-table="${esc(a.table_no)}">${icon(a.type === 'bill' ? 'receipt' : 'bell')}<b>${esc(a.table_no)}</b>${a.type === 'bill' ? __('wants the bill') : __('is calling a waiter')}<small>${esc(a.time_str || '')}</small></button>`).join(''));
 
-			let labels = [];
-			let values = [];
-			let colors = [];
+		const now = new Date();
+		const user = (frappe.session.user_fullname || '').split(' ')[0];
+		const hello = now.getHours() < 12 ? __('Good morning') : now.getHours() < 17 ? __('Good afternoon') : __('Good evening');
+		find('.d-hello').html(`<b>${hello}${user && user !== 'Administrator' ? `, ${esc(user)}` : ''}</b>${now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}`);
+		this.count_to(find('.d-total')[0], k.today_revenue);
+		const growth = parseFloat(k.revenue_growth) || 0;
+		find('.d-growth').html(`${__('taken today')}${growth ? `<em class="${growth > 0 ? 'up' : 'down'}">${__('{0} against yesterday', [esc(k.revenue_growth)])}</em>` : ''}`);
+		find('.d-sales dl').html([[k.today_orders, k.today_orders === 1 ? __('order') : __('orders')], [`${k.active_tables}<small>/${k.total_tables}</small>`, __('tables seated')], [k.pending_payments, k.pending_payments === 1 ? __('bill open') : __('bills open')]].map(([n, label]) => `<div><dd>${n}</dd><dt>${label}</dt></div>`).join(''));
 
-			(table_status.breakdown || []).forEach(item => {
-				labels.push(item.status);
-				values.push(item.count);
-				colors.push(item.color);
-			});
+		const f = d.flow;
+		find('.d-flow').html([
+			['new', 'bell', __('New'), 'restaurant-order-management'], ['cooking', 'flame', __('Cooking'), 'restaurant-kitchen-display'], ['ready', 'concierge-bell', __('Ready'), 'restaurant-kitchen-display'],
+			['served', 'utensils', __('Served'), 'restaurant-floor-management'], ['paid', 'circle-check', __('Paid'), 'restaurant-billing-payments'],
+		].map(([key, i, label, go]) => `<button type="button" class="${key} ${f[key] ? 'on' : ''}" data-go="${go}">${icon(i)}<b>${f[key]}</b><span>${label}</span></button>`).join('<i></i>'));
 
-			this.table_chart = new frappe.Chart(chart_container, {
-				data: {
-					labels: labels,
-					datasets: [{ values: values }]
-				},
-				type: 'donut',
-				height: 170,
-				colors: colors,
-				tooltipOptions: {
-					formatTooltipY: function (d) {
-						return d + ' ' + __('Tables');
-					}
-				}
-			});
-		}
+		this.render_plan(d);
 
-		// Render table meters
-		let $meters = $('#rm-table-meters').empty();
-		(table_status.breakdown || []).forEach(item => {
-			$(`
-				<div class="rm-table-meter meter-${item.class}">
-					<div class="rm-table-meter-count" style="color: ${item.color}">${item.count}</div>
-					<div class="rm-table-meter-label">${item.status}</div>
-					<div class="rm-table-meter-pct">${item.percentage}</div>
-				</div>
-			`).appendTo($meters);
-		});
+		const sold = d.hours.reduce((n, h) => n + h.value, 0);
+		find('.d-hours').html(`<header><h3>${__('Orders through the day')}</h3><span><b>${money(sold)}</b> ${__('ordered')}</span></header>${this.bars(d.hours, p => p.now)}`);
 
-		// Render floor zones breakdown
-		let $zones = $('#rm-zones-list').empty();
-		$(`
-			<div style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.35rem; display: flex; justify-content: space-between;">
-				<span>${__("Floor Sections Breakdown")}</span>
-				<span>${__("Occupancy")}</span>
-			</div>
-		`).appendTo($zones);
+		const queue = [...d.kitchen_queue].sort((a, b) => b.elapsed_mins - a.elapsed_mins);
+		find('.d-kitchen').html(`
+			<header><h3>${__('In the kitchen')}</h3><button type="button" data-go="restaurant-kitchen-display">${__('Open kitchen')}</button></header>
+			${queue.length ? queue.slice(0, 4).map(q => `<div class="d-ticket ${q.elapsed_mins >= 25 ? 'very-late' : q.elapsed_mins >= 15 ? 'late' : ''}"><b>${esc(q.table)}</b><span>${esc(q.items_summary)}</span><em>${q.elapsed_mins}m</em></div>`).join('') : `<div class="d-calm">${icon('chef-hat')}<b>${__('All caught up')}</b></div>`}
+			<footer>${[queue.length > 4 ? __('{0} more waiting', [queue.length - 4]) : '', k.avg_prep_time ? __('Dishes take {0} on average', [esc(k.avg_prep_time)]) : ''].filter(Boolean).map(t => `<span>${t}</span>`).join('')}</footer>`);
 
-		(table_status.zones || []).forEach(zone => {
-			let occupied = zone.occupied || 0;
-			let total = zone.total || 1;
-			let pct = Math.round((occupied / total) * 100);
-			$(`
-				<div class="rm-zone-item">
-					<div class="rm-zone-info">
-						<span class="rm-zone-name">${zone.name}</span>
-						<span class="rm-zone-occupancy">${occupied} / ${total} ${__("tables")} (${pct}%)</span>
-					</div>
-					<div class="rm-zone-progress">
-						<div class="rm-zone-progress-bar" style="width: ${pct}%"></div>
-					</div>
-				</div>
-			`).appendTo($zones);
-		});
-	}
+		const dishes = [
+			...d.popular_dishes.map(x => ({ ...x, note: __('{0} sold', [x.orders]), value: money(x.revenue) })),
+			...d.more_dishes.map(x => ({ ...x, note: __('Not ordered yet'), value: money(x.price) })),
+		].slice(0, 5);
+		find('.d-dishes').html(`<header><h3>${d.popular_dishes.length ? __('Most ordered dishes') : __('On your menu')}</h3><button type="button" data-go="restaurant-menu-management">${__('Open menu')}</button></header>
+			<div>${dishes.map((x, i) => `<button type="button" data-go="restaurant-menu-management" ${x.image ? `style="--photo:url('${encodeURI(x.image).replace(/'/g, '%27')}')"` : ''}>${x.orders ? `<i>${i + 1}</i>` : ''}<b>${esc(x.name)}</b><span>${x.note}<em>${x.value}</em></span></button>`).join('')}</div>`);
 
-	render_kitchen_queue(queue) {
-		let $container = $('#rm-kitchen-queue-list').empty();
-		if (!queue || !queue.length) {
-			$(`
-				<div class="text-center text-muted" style="padding: 2.5rem 1rem;">
-					<i class="fa fa-check-circle" style="font-size: 2rem; color: #10b981; margin-bottom: 0.5rem; display: block;"></i>
-					${__("Kitchen queue is all caught up! No pending orders.")}
-				</div>
-			`).appendTo($container);
-			return;
-		}
+		const arrivals = d.arrivals || [];
+		find('.d-arrivals').html(`<header><h3>${__('Arriving today')}</h3><button type="button" data-go="restaurant-floor-management">${__('Open floor')}</button></header>
+			${arrivals.length ? arrivals.map(a => `<button type="button" class="d-arrival" data-table="${esc(a.table_no)}"><b>${esc(a.booking_time)}</b><span>${esc(a.customer_name)}<small>${__('{0} guests', [a.party_size])}</small></span><em>${esc(a.table_no)}</em></button>`).join('') : `<div class="d-calm">${icon('calendar-plus')}<b>${__('No bookings waiting')}</b></div>`}`);
 
-		let html = queue.map(q => `
-			<div class="rm-kitchen-ticket">
-				<div class="rm-kt-header">
-					<div class="rm-kt-id-table">
-						<span class="rm-kt-id">${q.order_id}</span>
-						<span class="rm-kt-table">${q.table}</span>
-						<span class="rm-kt-area">${q.area}</span>
-					</div>
-					<div class="rm-kt-time-status">
-						<span class="rm-kt-time"><i class="fa fa-clock-o"></i> ${q.time_ago}</span>
-						<span class="rm-status-badge ${q.badge_class || 'badge-preparing'}">${q.status}</span>
-					</div>
-				</div>
-				<div class="rm-kt-items">
-					${q.items_summary}
-				</div>
-			</div>
-		`).join('');
+		const days = d.sales_analytics;
+		const paid = Object.entries(d.payments).filter(p => p[1] > 0).sort((a, b) => b[1] - a[1]);
+		const total = paid.reduce((n, p) => n + p[1], 0);
+		find('.d-money').html(`<header><h3>${__('Last 7 days')}</h3><span><b>${money(days.total_weekly_revenue)}</b></span></header>
+			${this.bars(days.labels.map((label, i) => ({ label, value: days.datasets[0].values[i] })), (p, i) => i === 6)}
+			${paid.length ? `<div class="d-paid"><h4>${__('How guests paid today')}</h4><div>${paid.map(([m, v]) => `<span style="flex:${v}" title="${esc(m)} ${money(v)}"></span>`).join('')}</div><p>${paid.map(([m, v]) => `<span>${esc(__(m))} <b>${Math.round(v / total * 100)}%</b></span>`).join('')}</p></div>` : ''}`);
 
-		$(`
-			<div class="rm-kitchen-queue-scroll">
-				${html}
-			</div>
-		`).appendTo($container);
-	}
-
-	render_popular_dishes(dishes) {
-		let $list = $('#rm-dishes-list').empty();
-		if (!dishes || !dishes.length) {
-			$(`
-				<div class="text-center text-muted" style="padding: 2rem;">
-					${__("No dishes data recorded today.")}
-				</div>
-			`).appendTo($list);
-			return;
-		}
-
-		dishes.forEach(dish => {
-			$(`
-				<div class="rm-dish-item">
-					<div class="rm-dish-row">
-						<div class="rm-dish-info">
-							<div class="rm-dish-rank rank-${dish.rank}">${dish.rank}</div>
-							<div class="rm-dish-details">
-								<span class="rm-dish-name">${dish.name}</span>
-								<span class="rm-dish-category">${dish.category}</span>
-							</div>
-						</div>
-						<div class="rm-dish-metrics">
-							<div class="rm-dish-revenue">${dish.formatted_revenue}</div>
-							<div class="rm-dish-orders">${dish.orders} ${__("orders")}</div>
-						</div>
-					</div>
-					<div class="rm-dish-progress">
-						<div class="rm-dish-progress-bar" style="width: ${Math.min(100, Math.max(8, (dish.share_percentage || 0) * 2.5))}%"></div>
-					</div>
-				</div>
-			`).appendTo($list);
-		});
-	}
-
-	render_recent_orders(orders) {
-		let $tbody = $('#rm-orders-tbody').empty();
-		if (!orders || !orders.length) {
-			$(`
-				<tr>
-					<td colspan="7" class="text-center text-muted" style="padding: 2rem;">
-						${__("No recent orders recorded.")}
-					</td>
-				</tr>
-			`).appendTo($tbody);
-			return;
-		}
-
-		orders.forEach(order => {
-			let paymentBadgeClass = (order.payment_status === 'Paid') ? 'badge-positive' : 'badge-neutral';
-			$(`
-				<tr>
-					<td>
-						<strong class="rm-order-id">${order.order_id}</strong>
-					</td>
-					<td>
-						<span class="rm-order-table-badge">${order.table}</span>
-						<span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 0.35rem;">${order.section || ''}</span>
-					</td>
-					<td>
-						<div style="font-weight: 500;">${order.customer}</div>
-						${order.customer_mobile ? `<div style="font-size: 0.72rem; color: #64748b; font-family: monospace;">${order.customer_mobile}</div>` : ''}
-					</td>
-					<td>
-						<span class="rm-order-amount">${order.formatted_amount}</span>
-						<span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 0.25rem;">(${order.items} ${__("items")})</span>
-					</td>
-					<td>
-						<span class="rm-status-badge ${order.badge_class || 'badge-preparing'}">
-							${__(order.status)}
-						</span>
-					</td>
-					<td>
-						<span class="rm-kpi-badge ${paymentBadgeClass}" style="font-size: 0.72rem; text-transform: uppercase;">
-							${__(order.payment_status || 'Unpaid')}
-						</span>
-					</td>
-					<td>
-						<span class="rm-order-time">${order.time_ago}</span>
-					</td>
-				</tr>
-			`).appendTo($tbody);
-		});
+		find('.d-orders').html(`<header><h3>${__('Latest orders')}</h3><button type="button" data-go="restaurant-order-management">${__('All orders')}</button></header>
+			${d.recent_orders.length ? `<div class="d-table"><table><tbody>${d.recent_orders.slice(0, 6).map(o => `<tr><td><b>${esc(o.table)}</b></td><td>${esc(o.customer)}<small>${esc(o.order_id)}</small></td><td>${__('{0} dishes', [o.items])}</td><td><em class="rs-status s-${o.status.toLowerCase()}">${__(o.status)}</em></td><td>${esc(o.time_ago)}</td><td><b>${money(o.amount)}</b></td></tr>`).join('')}</tbody></table></div>` : `<div class="d-calm">${icon('receipt')}<b>${__('No orders yet')}</b></div>`}`);
+		setTimeout(() => this.$el.removeClass('first'), 1400);
 	}
 }

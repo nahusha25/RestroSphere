@@ -4,7 +4,7 @@
 frappe.pages["restaurant-inventory"].on_page_load = function (wrapper) {
 	frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __("Inventory & Warehouse"),
+		title: __('Stock'),
 		single_column: true,
 	});
 
@@ -305,21 +305,12 @@ class RestaurantInventoryView {
 		const locations = ["All", "Dry Storage", "Cold Storage", "Fresh Produce Storage"];
 		const statuses = ["All", "In Stock", "Low Stock", "Out of Stock"];
 
-		let catPillsHtml = categories
-			.map((c) => {
-				const active = me.active_category === c ? "active" : "";
-				const count = c === "All" ? me.data.summary.total_items : catCounts[c] || 0;
-				return `<button class="ri-pill ${active}" data-type="category" data-val="${c}">${c} <span class="ri-pill-count">(${count})</span></button>`;
-			})
-			.join("");
-
-		let locPillsHtml = locations
-			.map((l) => {
-				const active = me.active_location === l ? "active" : "";
-				const count = l === "All" ? me.data.summary.total_items : locCounts[l] || 0;
-				return `<button class="ri-pill ${active}" data-type="location" data-val="${l}"><i class="fa fa-map-marker"></i> ${l} <span class="ri-pill-count">(${count})</span></button>`;
-			})
-			.join("");
+		const picker = (type, label, names, counts, current) => `
+			<select class="ri-pick" data-type="${type}" aria-label="${label}">
+				${names.map(n => `<option value="${n}" ${n === current ? "selected" : ""}>${n === "All" ? label : __(n)} (${n === "All" ? me.data.summary.total_items : counts[n] || 0})</option>`).join("")}
+			</select>`;
+		const pickersHtml = picker("category", __("All categories"), categories, catCounts, me.active_category)
+			+ picker("location", __("All storage"), locations, locCounts, me.active_location);
 
 		let statPillsHtml = statuses
 			.map((s) => {
@@ -356,8 +347,8 @@ class RestaurantInventoryView {
 						<td>
 							<div class="font-weight-bold">${i.formatted_qty}</div>
 							<div class="text-muted small" style="font-size: 0.73rem; white-space: nowrap; margin-top: 2px;">
-								<span title="Warehouse storage stock" style="color: #475569;"><i class="fa fa-archive"></i> WH: <strong>${i.warehouse_stock != null ? i.warehouse_stock : i.quantity} ${i.unit}</strong></span> &bull; 
-								<span title="Kitchen prep stock" style="color: #6366f1;"><i class="fa fa-cutlery"></i> Kit: <strong>${i.kitchen_stock != null ? i.kitchen_stock : 0} ${i.unit}</strong></span>
+								<span title="Warehouse storage stock" style="color: var(--rs-ink-2);"><i class="fa fa-archive"></i> WH: <strong>${i.warehouse_stock != null ? i.warehouse_stock : i.quantity} ${i.unit}</strong></span> &bull; 
+								<span title="Kitchen prep stock" style="color: var(--rs-accent-ink);"><i class="fa fa-cutlery"></i> Kit: <strong>${i.kitchen_stock != null ? i.kitchen_stock : 0} ${i.unit}</strong></span>
 							</div>
 						</td>
 						<td>${i.formatted_cost}</td>
@@ -366,7 +357,7 @@ class RestaurantInventoryView {
 						<td><span class="ri-badge ${badgeClass}"><i class="fa fa-circle"></i> ${i.stock_status}</span></td>
 						<td>
 							<div class="ri-action-btns">
-								<button class="ri-row-btn btn-action-kitchen-transfer text-primary" title="${__('Transfer to Kitchen')}" style="color: #6366f1 !important; border-color: #c7d2fe !important; background: #eef2ff;"><i class="fa fa-cutlery"></i></button>
+								<button class="ri-row-btn btn-action-kitchen-transfer text-primary" title="${__('Transfer to Kitchen')}" style="color: var(--rs-accent-ink) !important; border-color: var(--rs-accent-line) !important; background: var(--rs-accent-soft);"><i class="fa fa-cutlery"></i></button>
 								<button class="ri-row-btn btn-in btn-action-in" title="${__('Stock In')}"><i class="fa fa-plus"></i></button>
 								<button class="ri-row-btn btn-out btn-action-out" title="${__('Stock Out')}"><i class="fa fa-minus"></i></button>
 								<button class="ri-row-btn btn-adj btn-action-adj" title="${__('Adjust Count')}"><i class="fa fa-sliders"></i></button>
@@ -388,22 +379,8 @@ class RestaurantInventoryView {
 						<input type="text" class="ri-search-input" id="ri-inv-search" placeholder="${__('Search by item name or code...')}" value="${frappe.utils.escape_html(me.search_query)}">
 					</div>
 					<div class="ri-pills-row">
-						<span class="text-muted small font-weight-bold mr-1">${__('Status:')}</span>
+						${pickersHtml}
 						${statPillsHtml}
-					</div>
-				</div>
-
-				<div class="ri-filter-row">
-					<div class="ri-pills-row">
-						<span class="text-muted small font-weight-bold mr-1">${__('Category:')}</span>
-						${catPillsHtml}
-					</div>
-				</div>
-
-				<div class="ri-filter-row">
-					<div class="ri-pills-row">
-						<span class="text-muted small font-weight-bold mr-1">${__('Storage:')}</span>
-						${locPillsHtml}
 					</div>
 				</div>
 			</div>
@@ -439,11 +416,11 @@ class RestaurantInventoryView {
 		});
 
 		$container.find(".ri-pill").on("click", function () {
-			const type = $(this).data("type");
-			const val = $(this).data("val");
-			if (type === "category") me.active_category = val;
-			if (type === "location") me.active_location = val;
-			if (type === "status") me.active_status = val;
+			me.active_status = this.dataset.val;
+			me.refresh();
+		});
+		$container.find(".ri-pick").on("change", function () {
+			me[this.dataset.type === "category" ? "active_category" : "active_location"] = this.value;
 			me.refresh();
 		});
 
@@ -1639,7 +1616,7 @@ class RestaurantInventoryView {
 					fieldname: "batch_no",
 					label: __("Batch Number"),
 					fieldtype: "Data",
-					default: `BAT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+					default: `BAT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
 					reqd: 1,
 				},
 				{

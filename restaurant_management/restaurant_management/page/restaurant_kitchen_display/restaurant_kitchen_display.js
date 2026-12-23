@@ -4,7 +4,7 @@
 frappe.pages['restaurant-kitchen-display'].on_page_load = function (wrapper) {
 	let page = frappe.ui.make_app_page({
 		parent: wrapper,
-		title: __('Kitchen Display System'),
+		title: __('Kitchen'),
 		single_column: true
 	});
 
@@ -102,16 +102,7 @@ class KitchenDisplaySystem {
 			<div class="kds-wrapper">
 				<!-- Header with Live System Indicator & Controls -->
 				<div class="kds-header">
-					<div class="kds-title-group">
-						<h1 class="kds-main-title">
-							<i class="fa fa-cutlery" style="color: #4f46e5;"></i>
-							${__('Kitchen Display System')}
-						</h1>
-						<span class="kds-live-pill">
-							<span class="kds-pulse-dot"></span>
-							${__('Live KDS')}
-						</span>
-					</div>
+					<div class="kds-title-group"><span class="kds-served"><b id="kds-served-total">0</b> ${__('served today')}</span></div>
 
 					<div class="kds-clock-controls">
 						<div class="kds-live-clock" id="kds-live-clock">
@@ -188,6 +179,8 @@ class KitchenDisplaySystem {
 							<option value="Main Dining Hall">${__('Main Dining Hall')}</option>
 							<option value="Garden Patio">${__('Garden Patio')}</option>
 							<option value="Rooftop Terrace">${__('Rooftop Terrace')}</option>
+							<option value="Takeaway">${__('Takeaway')}</option>
+							<option value="Delivery">${__('Delivery')}</option>
 						</select>
 					</div>
 				</div>
@@ -198,8 +191,8 @@ class KitchenDisplaySystem {
 					<div class="kds-column col-new" data-column="confirmed">
 						<div class="kds-column-header">
 							<h3 class="kds-col-title">
-								<i class="fa fa-inbox" style="color: #3b82f6;"></i>
-								${__('New / Confirmed')}
+								<i class="fa fa-inbox" style="color: var(--rs-info);"></i>
+								${__('New')}
 							</h3>
 							<span class="kds-col-badge" id="col-count-confirmed">0</span>
 						</div>
@@ -210,8 +203,8 @@ class KitchenDisplaySystem {
 					<div class="kds-column col-prep" data-column="preparing">
 						<div class="kds-column-header">
 							<h3 class="kds-col-title">
-								<i class="fa fa-fire" style="color: #d97706;"></i>
-								${__('Preparing')}
+								<i class="fa fa-fire" style="color: var(--rs-warn-ink);"></i>
+								${__('Cooking')}
 							</h3>
 							<span class="kds-col-badge" id="col-count-preparing">0</span>
 						</div>
@@ -222,8 +215,8 @@ class KitchenDisplaySystem {
 					<div class="kds-column col-ready" data-column="ready">
 						<div class="kds-column-header">
 							<h3 class="kds-col-title">
-								<i class="fa fa-check-circle" style="color: #059669;"></i>
-								${__('Ready to Serve')}
+								<i class="fa fa-check-circle" style="color: var(--rs-ok-ink);"></i>
+								${__('Ready')}
 							</h3>
 							<span class="kds-col-badge" id="col-count-ready">0</span>
 						</div>
@@ -236,6 +229,9 @@ class KitchenDisplaySystem {
 
 	bind_events() {
 		let me = this;
+		this.container.on('click', '.btn-kds-print', function () {
+			frappe.restaurant.print_kot(this.dataset.order, this.dataset.round);
+		});
 
 		// 1. Sound Toggle
 		this.container.on('click', '#btn-kds-sound', function () {
@@ -442,11 +438,10 @@ class KitchenDisplaySystem {
 		let me = this;
 		this.container.find('.ticket-timer-pill').each(function () {
 			let $pill = $(this);
-			let createdAt = $pill.data('created-at');
-			if (!createdAt) return;
+			let started = Number($pill.data('started'));
+			if (!started) return;
 
-			let createdDate = new Date(createdAt);
-			let elapsedSeconds = Math.max(0, Math.floor((now.getTime() - createdDate.getTime()) / 1000));
+			let elapsedSeconds = Math.max(0, Math.floor((now.getTime() - started) / 1000));
 
 			let mins = Math.floor(elapsedSeconds / 60);
 			let secs = elapsedSeconds % 60;
@@ -455,6 +450,7 @@ class KitchenDisplaySystem {
 			$pill.find('.timer-value').text(formatted);
 
 			// Warning and Urgent thresholds
+			$pill.closest('.kds-ticket-card').toggleClass('late', mins >= 15 && mins < 25).toggleClass('very-late', mins >= 25);
 			$pill.removeClass('timer-warn timer-urgent');
 			if (mins >= 25) {
 				$pill.addClass('timer-urgent');
@@ -471,6 +467,7 @@ class KitchenDisplaySystem {
 		this.container.find('#kpi-kds-new').text(kpis.new_orders || 0);
 		this.container.find('#kpi-kds-prep').text(kpis.preparing || 0);
 		this.container.find('#kpi-kds-ready').text(kpis.ready || 0);
+		this.container.find('#kds-served-total').text(kpis.served_today || 0);
 		this.container.find('#kpi-kds-served').text(kpis.served_today || 0);
 
 		let columns = this.data.columns || {};
@@ -524,144 +521,45 @@ class KitchenDisplaySystem {
 		let isNewArrival = !!order._is_new_arrival;
 		let arrivalClass = isNewArrival ? 'ticket-new-arrival' : '';
 
-		// Items List with Recipe Breakdown
-		let itemsHtml = '';
-		(order.items || []).forEach(it => {
-			let subnote = it.notes ? `<div class="ticket-item-subnote"><i class="fa fa-pencil"></i> ${frappe.utils.escape_html(it.notes)}</div>` : '';
-			let portionName = it.portion || 'Regular';
-			let portionBadge = `<span class="portion-badge" style="display: inline-block; font-size: 0.72rem; font-weight: 600; background: #e0e7ff; color: #4338ca; padding: 1px 6px; border-radius: 4px; margin-left: 6px;">${frappe.utils.escape_html(portionName)}</span>`;
-
-			let recipeBreakdownHtml = '';
-			if (it.has_recipe && it.is_approved && it.ingredients && it.ingredients.length > 0) {
-				let chips = it.ingredients.map(ing => {
-					let stockColor = ing.in_stock ? '#059669' : '#dc2626';
-					let stockTitle = `${ing.ingredient_name}: ${ing.required_display} required. Stock: ${ing.available_display}`;
-					return `<span class="ticket-ing-chip" title="${stockTitle}" style="border-left: 2px solid ${stockColor};">
-						<span class="ing-name">${frappe.utils.escape_html(ing.ingredient_name)}</span>
-						<span class="ing-req">${ing.required_display}</span>
-					</span>`;
-				}).join('');
-				recipeBreakdownHtml = `<div class="ticket-item-ingredients-strip">${chips}</div>`;
-			} else if (it.has_recipe && !it.is_approved) {
-				recipeBreakdownHtml = `<div class="ticket-recipe-warning-strip" style="background: #fffbeb; border: 1px dashed #f59e0b; color: #b45309; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; margin-top: 4px;" title="${__('Recipe is in Draft / Pending Approval. Quantities are unverified and stock was not deducted.')}">
-					<i class="fa fa-clock-o"></i>
-					<span>${__('Draft Recipe — Awaiting Approval (Unverified, No Stock Deducted)')}</span>
-				</div>`;
-			} else if (it.has_recipe === false) {
-				recipeBreakdownHtml = `<div class="ticket-recipe-warning-strip" title="${__('No recipe mapped in Menu Management. No inventory deducted.')}">
-					<i class="fa fa-exclamation-triangle"></i>
-					<span>${__('Recipe Not Configured')}</span>
-				</div>`;
-			}
-
-			itemsHtml += `
+		const R = frappe.restaurant;
+		const esc = R.esc;
+		const itemsHtml = (order.items || []).map(it => {
+			const short = (it.ingredients || []).filter(i => !i.in_stock).map(i => i.ingredient_name);
+			return `
 				<div class="ticket-item-row">
-					<div class="ticket-item-header" style="display: flex; align-items: center; justify-content: space-between;">
-						<div>
-							<span class="ticket-item-qty">${it.qty}&times;</span>
-							<span class="ticket-item-name">${frappe.utils.escape_html(it.name)}</span>
-							${portionBadge}
-						</div>
-					</div>
-					${subnote}
-					${recipeBreakdownHtml}
-				</div>
-			`;
-		});
+					<span class="ticket-item-qty">${it.qty}</span>
+					<div><span class="ticket-item-name">${esc(it.name)}</span>
+						${it.notes ? `<span class="ticket-item-subnote">${esc(it.notes)}</span>` : ''}
+						${short.length ? `<span class="ticket-short">${__('Short of {0}', [esc(short.join(', '))])}</span>` : ''}</div>
+				</div>`;
+		}).join('');
 
-		// Notes Callout
-		let notesHtml = '';
-		if (order.notes) {
-			notesHtml = `
-				<div class="ticket-notes-box">
-					<i class="fa fa-exclamation-triangle"></i>
-					<span>${order.notes}</span>
-				</div>
-			`;
-		}
-
-		// Action Button by Column
-		let actionBtnHtml = '';
-		if (colType === 'confirmed') {
-			let stockWarning = order.needs_kitchen_transfer ? `
-				<div class="ticket-stock-warning" style="background: #fffbeb; border: 1px solid #fde68a; color: #b45309; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; margin-bottom: 8px; font-weight: 600; display: flex; align-items: center; justify-content: space-between;">
-					<span><i class="fa fa-exclamation-circle"></i> ${__('Needs Kitchen Stock')}</span>
-					<button type="button" class="btn btn-xs btn-default btn-inline-transfer" data-order-id="${order.order_id}" style="padding: 1px 6px; font-size: 0.7rem; font-weight: 700; color: #b45309; border-color: #f59e0b; background: #fff;">
-						<i class="fa fa-arrow-right"></i> ${__('Transfer')}
-					</button>
-				</div>
-			` : `
-				<div class="ticket-stock-ready" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; margin-bottom: 8px; font-weight: 600;">
-					<i class="fa fa-check-circle"></i> ${__('Kitchen Stock Ready')}
-				</div>
-			`;
-
-			actionBtnHtml = `
-				${stockWarning}
-				<div class="kds-confirmed-actions" style="display: flex; gap: 8px;">
-					<button type="button" class="btn-kds-action btn-start-prep" data-order-id="${order.order_id}" data-next-status="Preparing" style="flex: 1;">
-						<i class="fa fa-fire"></i> ${__('Start Preparing')}
-					</button>
-					<button type="button" class="btn-kds-cancel" data-order-id="${order.order_id}" title="${__('Cancel Order')}">
-						<i class="fa fa-times"></i> ${__('Cancel')}
-					</button>
-				</div>
-			`;
-		} else if (colType === 'preparing') {
-			actionBtnHtml = `
-				<button type="button" class="btn-kds-action btn-mark-ready" data-order-id="${order.order_id}" data-next-status="Ready">
-					<i class="fa fa-bell-o"></i> ${__('Mark Ready')}
-				</button>
-			`;
-		} else if (colType === 'ready') {
-			const isRoom = (order.area === 'Room Service' || (order.table_no && String(order.table_no).startsWith('Room')));
-			const btnLabel = isRoom ? __('Mark Delivered') : __('Mark Served');
-			const nextStatus = isRoom ? 'Delivered' : 'Served';
-			actionBtnHtml = `
-				<button type="button" class="btn-kds-action btn-mark-served" data-order-id="${order.order_id}" data-next-status="${nextStatus}">
-					<i class="fa fa-check"></i> ${btnLabel}
-				</button>
-			`;
-		}
+		const room = order.area === 'Room Service' || String(order.table_no || '').startsWith('Room');
+		const action = {
+			confirmed: ['btn-start-prep', 'Preparing', 'flame', __('Start cooking')],
+			preparing: ['btn-mark-ready', 'Ready', 'bell', __('Ready to serve')],
+			ready: ['btn-mark-served', room ? 'Delivered' : 'Served', 'check', room ? __('Delivered') : __('Served')],
+		}[colType];
+		const started = Date.now() - (order.elapsed_seconds || 0) * 1000;
+		const id = esc(order.order_id);
 
 		return `
-			<div class="kds-ticket-card ${arrivalClass}" data-order-id="${order.order_id}">
-				<div class="ticket-header-banner">
-					<div class="ticket-table-badge">
-						<span>${order.table_no}</span>
-						<span class="ticket-area-tag">${order.area}</span>
-					</div>
-
-					<div class="ticket-timer-pill" data-created-at="${order.created_at || ''}">
-						<i class="fa fa-hourglass-half"></i>
-						<span class="timer-value">00:00</span>
-					</div>
-				</div>
-
-				<div class="ticket-sub-meta">
-					<span class="ticket-order-num">
-						${order.display_order_id || order.order_id}
-						${order.round && order.round > 1 ? `<span class="badge badge-warning" style="background: #fef3c7; color: #b45309; font-weight: 700; font-size: 0.7rem; margin-left: 4px; padding: 2px 6px; border-radius: 4px;">${order.round_name || ('Round ' + order.round)}</span>` : ''}
-					</span>
-					<span title="${order.customer_id || ''}"><i class="fa fa-user-circle"></i> ${order.customer || __('Guest')} ${order.customer_id ? `<small style="opacity: 0.8;">(${order.customer_id})</small>` : ''}</span>
-					${order.customer_mobile ? `<span><i class="fa fa-phone"></i> ${order.customer_mobile}</span>` : ''}
-					<span><i class="fa fa-clock-o"></i> ${order.created_time_str || order.time_ago || __('Now')}</span>
-				</div>
-
-				<div class="ticket-items-list">
-					${itemsHtml}
-				</div>
-
-				${notesHtml}
-
-				<div class="ticket-action-footer">
-					<button type="button" class="btn-kds-subaction btn-view-recipe" data-order-id="${order.order_id}">
-						<i class="fa fa-cutlery"></i> ${__('Ingredients')}
-					</button>
-					${actionBtnHtml}
-				</div>
-			</div>
-		`;
+			<article class="kds-ticket-card ${arrivalClass}" data-order-id="${id}">
+				<header class="ticket-header-banner">
+					<div><b class="ticket-place">${esc(order.table_no)}</b>
+						<span class="ticket-sub">${[order.round > 1 ? __('Round {0}', [order.round]) : '', ['Takeaway', 'Delivery'].includes(order.area) ? '' : esc(order.area), order.pickup_time ? __('Pickup {0}', [esc(order.pickup_time)]) : '', esc(order.customer || '')].filter(Boolean).join(' &middot; ')}</span></div>
+					<div class="ticket-timer-pill" data-started="${started}"><span class="timer-value">00:00</span></div>
+				</header>
+				<div class="ticket-items-list">${itemsHtml}</div>
+				${order.notes ? `<div class="ticket-notes-box">${esc(order.notes)}</div>` : ''}
+				${colType === 'confirmed' && order.needs_kitchen_transfer ? `<div class="ticket-stock-warning"><span>${__('Bring stock to the kitchen first')}</span><button type="button" class="btn-inline-transfer" data-order-id="${id}">${__('Transfer')}</button></div>` : ''}
+				<footer class="ticket-action-footer">
+					<button type="button" class="btn-kds-action ${action[0]}" data-order-id="${id}" data-next-status="${action[1]}">${R.icon(action[2])}${action[3]}</button>
+					<button type="button" class="btn-kds-subaction btn-view-recipe" data-order-id="${id}" title="${__('Ingredients')}">${R.icon('book-open')}</button>
+					<button type="button" class="btn-kds-subaction btn-kds-print" data-order="${esc(order.parent_order_id || order.order_id)}" data-round="${order.round || 1}" title="${__('Print kitchen ticket')}">${R.icon('printer')}</button>
+					${colType === 'confirmed' ? `<button type="button" class="btn-kds-subaction btn-kds-cancel" data-order-id="${id}" title="${__('Cancel')}">${R.icon('x')}</button>` : ''}
+				</footer>
+			</article>`;
 	}
 
 	update_ticket_status(order_id, next_status) {
@@ -706,6 +604,7 @@ class KitchenDisplaySystem {
 	}
 
 	show_ingredient_details_dialog(ticket_id) {
+		let me = this;
 		let ticket = null;
 		if (this.data && this.data.columns) {
 			for (let col of ['confirmed', 'preparing', 'ready']) {
@@ -722,7 +621,7 @@ class KitchenDisplaySystem {
 		let unconfiguredAlert = '';
 		if (ticket.has_unconfigured_recipes && ticket.unconfigured_dishes && ticket.unconfigured_dishes.length > 0) {
 			unconfiguredAlert += `
-				<div class="alert alert-warning" style="background: #fffbeb; border: 1px solid #fef3c7; color: #92400e; padding: 10px 14px; border-radius: 6px; margin-bottom: 12px;">
+				<div class="alert alert-warning" style="background: var(--rs-warn-soft); border: 1px solid var(--rs-warn-soft); color: var(--rs-warn-ink); padding: 10px 14px; border-radius: 6px; margin-bottom: 12px;">
 					<div style="font-weight: 700; margin-bottom: 4px;">
 						<i class="fa fa-exclamation-triangle"></i> ${__('Recipe Configuration Notice')}
 					</div>
@@ -735,7 +634,7 @@ class KitchenDisplaySystem {
 		}
 		if (ticket.has_unapproved_recipes && ticket.unapproved_dishes && ticket.unapproved_dishes.length > 0) {
 			unconfiguredAlert += `
-				<div class="alert alert-info" style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; border-left: 4px solid #f59e0b; background: #fffbeb; border-color: #fde68a; color: #92400e;">
+				<div class="alert alert-info" style="background: var(--rs-ok-soft); border: 1px solid var(--rs-ok-line); color: var(--rs-ok-ink); padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; border-left: 4px solid var(--rs-warn); background: var(--rs-warn-soft); border-color: var(--rs-warn-line); color: var(--rs-warn-ink);">
 					<div style="font-weight: 700; margin-bottom: 4px;">
 						<i class="fa fa-clock-o"></i> ${__('Unapproved Recipe Notice (Awaiting Sign-Off)')}
 					</div>
@@ -754,18 +653,18 @@ class KitchenDisplaySystem {
 			if (it.has_recipe && it.is_approved && it.ingredients && it.ingredients.length > 0) {
 				it.ingredients.forEach((ing, idx) => {
 					let dishCol = idx === 0 ? `
-						<td rowspan="${it.ingredients.length}" style="vertical-align: middle; font-weight: 600; background: #fafafa;">
+						<td rowspan="${it.ingredients.length}" style="vertical-align: middle; font-weight: 600; background: var(--rs-sunken);">
 							${frappe.utils.escape_html(it.name)}
-							<div style="font-size: 0.75rem; color: #6366f1; font-weight: 500;">Portion: ${frappe.utils.escape_html(portionName)}</div>
+							<div style="font-size: 0.75rem; color: var(--rs-accent-ink); font-weight: 500;">Portion: ${frappe.utils.escape_html(portionName)}</div>
 						</td>
-						<td rowspan="${it.ingredients.length}" style="vertical-align: middle; text-align: center; font-weight: 700; background: #fafafa;">${it.qty}</td>
+						<td rowspan="${it.ingredients.length}" style="vertical-align: middle; text-align: center; font-weight: 700; background: var(--rs-sunken);">${it.qty}</td>
 					` : '';
 					
 					let inKitchen = ing.in_kitchen_stock;
 					let stockUnit = ing.stock_unit || ing.unit;
 					let statusBadge = inKitchen
-						? `<span class="badge badge-success" style="background: #ecfdf5; color: #047857; font-weight: 700; padding: 3px 8px; border-radius: 4px;"><i class="fa fa-check"></i> Ready</span>`
-						: `<span class="badge badge-danger" style="background: #fef2f2; color: #b91c1c; font-weight: 700; padding: 3px 8px; border-radius: 4px;"><i class="fa fa-times"></i> Shortage (${ing.kitchen_missing_display || (ing.kitchen_missing_qty + ' ' + stockUnit)})</span>`;
+						? `<span class="badge badge-success" style="background: var(--rs-ok-soft); color: var(--rs-ok-ink); font-weight: 700; padding: 3px 8px; border-radius: 4px;"><i class="fa fa-check"></i> Ready</span>`
+						: `<span class="badge badge-danger" style="background: var(--rs-bad-soft); color: var(--rs-bad-ink); font-weight: 700; padding: 3px 8px; border-radius: 4px;"><i class="fa fa-times"></i> Shortage (${ing.kitchen_missing_display || (ing.kitchen_missing_qty + ' ' + stockUnit)})</span>`;
 
 					let actionCell = inKitchen 
 						? `<span class="text-muted small">--</span>`
@@ -776,12 +675,12 @@ class KitchenDisplaySystem {
 							${dishCol}
 							<td style="font-weight: 500;">
 								${frappe.utils.escape_html(ing.ingredient_name)}
-								${ing.item_code ? `<small style="color: #64748b; margin-left: 4px;">(${ing.item_code})</small>` : ''}
+								${ing.item_code ? `<small style="color: var(--rs-muted); margin-left: 4px;">(${ing.item_code})</small>` : ''}
 							</td>
-							<td style="text-align: right; color: #64748b;">${ing.per_serving_display}</td>
-							<td style="text-align: right; font-weight: 700; color: #1e293b;">${ing.required_display}</td>
-							<td style="text-align: right; font-weight: 700; color: #4338ca;">${ing.kitchen_display || (ing.kitchen_stock + ' ' + stockUnit)}</td>
-							<td style="text-align: right; color: #64748b;">${ing.warehouse_display || (ing.warehouse_stock + ' ' + stockUnit)}</td>
+							<td style="text-align: right; color: var(--rs-muted);">${ing.per_serving_display}</td>
+							<td style="text-align: right; font-weight: 700; color: var(--rs-ink);">${ing.required_display}</td>
+							<td style="text-align: right; font-weight: 700; color: var(--rs-accent-ink);">${ing.kitchen_display || (ing.kitchen_stock + ' ' + stockUnit)}</td>
+							<td style="text-align: right; color: var(--rs-muted);">${ing.warehouse_display || (ing.warehouse_stock + ' ' + stockUnit)}</td>
 							<td style="text-align: center;">${statusBadge}</td>
 							<td style="text-align: center;">${actionCell}</td>
 						</tr>
@@ -789,33 +688,33 @@ class KitchenDisplaySystem {
 				});
 			} else if (it.has_recipe && !it.is_approved) {
 				tableRows += `
-					<tr style="background: #fffdf5;">
+					<tr style="background: var(--rs-sunken);">
 						<td style="font-weight: 600;">
 							${frappe.utils.escape_html(it.name)}
-							<div style="font-size: 0.75rem; color: #b45309; font-weight: 500;">Portion: ${frappe.utils.escape_html(portionName)}</div>
+							<div style="font-size: 0.75rem; color: var(--rs-warn-ink); font-weight: 500;">Portion: ${frappe.utils.escape_html(portionName)}</div>
 						</td>
 						<td style="text-align: center; font-weight: 700;">${it.qty}</td>
-						<td colspan="4" style="color: #b45309; font-style: italic;">
+						<td colspan="4" style="color: var(--rs-warn-ink); font-style: italic;">
 							<i class="fa fa-clock-o"></i> ${__('Draft Recipe — Awaiting Approval. Unverified raw material requirement (no stock deducted).')}
 						</td>
 						<td style="text-align: center;">
-							<span class="badge" style="background: #fef3c7; color: #92400e; font-weight: 600; padding: 3px 8px; border-radius: 4px; border: 1px dashed #f59e0b;">Draft (Unverified)</span>
+							<span class="badge" style="background: var(--rs-warn-soft); color: var(--rs-warn-ink); font-weight: 600; padding: 3px 8px; border-radius: 4px; border: 1px dashed var(--rs-warn);">Draft (Unverified)</span>
 						</td>
 					</tr>
 				`;
 			} else {
 				tableRows += `
-					<tr style="background: #fffbeb;">
+					<tr style="background: var(--rs-warn-soft);">
 						<td style="font-weight: 600;">
 							${frappe.utils.escape_html(it.name)}
-							<div style="font-size: 0.75rem; color: #64748b; font-weight: 500;">Portion: ${frappe.utils.escape_html(portionName)}</div>
+							<div style="font-size: 0.75rem; color: var(--rs-muted); font-weight: 500;">Portion: ${frappe.utils.escape_html(portionName)}</div>
 						</td>
 						<td style="text-align: center; font-weight: 700;">${it.qty}</td>
-						<td colspan="4" style="color: #b45309; font-style: italic;">
+						<td colspan="4" style="color: var(--rs-warn-ink); font-style: italic;">
 							<i class="fa fa-exclamation-triangle"></i> ${__('Recipe Not Configured — No ingredient consumption tracked')}
 						</td>
 						<td style="text-align: center;">
-							<span class="badge badge-warning" style="background: #fef3c7; color: #b45309; font-weight: 600; padding: 3px 8px; border-radius: 4px;">No Recipe</span>
+							<span class="badge badge-warning" style="background: var(--rs-warn-soft); color: var(--rs-warn-ink); font-weight: 600; padding: 3px 8px; border-radius: 4px;">No Recipe</span>
 						</td>
 					</tr>
 				`;
@@ -826,47 +725,47 @@ class KitchenDisplaySystem {
 		let summaryChips = '';
 		if (ticket.ingredient_consumption && ticket.ingredient_consumption.length > 0) {
 			summaryChips = ticket.ingredient_consumption.map(c => `
-				<div style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px; margin: 4px; display: inline-flex; align-items: center; gap: 8px;">
-					<i class="fa fa-cube" style="color: #6366f1;"></i>
-					<span style="font-weight: 600; color: #1e293b;">${frappe.utils.escape_html(c.ingredient_name)}:</span>
-					<span style="font-weight: 700; color: #0f172a;">${c.required_display}</span>
-					<span style="font-size: 0.75rem; color: #64748b;">(Stock: ${c.available_display})</span>
+				<div style="background: var(--rs-sunken-2); border: 1px solid var(--rs-line); border-radius: 6px; padding: 8px 12px; margin: 4px; display: inline-flex; align-items: center; gap: 8px;">
+					<i class="fa fa-cube" style="color: var(--rs-accent-ink);"></i>
+					<span style="font-weight: 600; color: var(--rs-ink);">${frappe.utils.escape_html(c.ingredient_name)}:</span>
+					<span style="font-weight: 700; color: var(--rs-ink);">${c.required_display}</span>
+					<span style="font-size: 0.75rem; color: var(--rs-muted);">(Stock: ${c.available_display})</span>
 				</div>
 			`).join('');
 		} else {
-			summaryChips = `<p style="color: #64748b; font-style: italic; margin: 0;">${__('No ingredients tracked for this ticket.')}</p>`;
+			summaryChips = `<p style="color: var(--rs-muted); font-style: italic; margin: 0;">${__('No ingredients tracked for this ticket.')}</p>`;
 		}
 
 		let html = `
 			<div class="kds-ingredient-details-dialog" style="padding: 4px;">
 				${unconfiguredAlert}
 
-				<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+				<div style="background: var(--rs-sunken); border: 1px solid var(--rs-line); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
 					<div>
-						<div style="font-size: 0.8rem; color: #64748b; text-transform: uppercase; font-weight: 700;">${__('Order / Ticket')}</div>
-						<div style="font-size: 1.1rem; font-weight: 800; color: #0f172a;">${ticket.display_order_id || ticket.order_id}</div>
+						<div style="font-size: 0.8rem; color: var(--rs-muted); text-transform: uppercase; font-weight: 700;">${__('Order / Ticket')}</div>
+						<div style="font-size: 1.1rem; font-weight: 800; color: var(--rs-ink);">${ticket.display_order_id || ticket.order_id}</div>
 					</div>
 					<div>
-						<div style="font-size: 0.8rem; color: #64748b; text-transform: uppercase; font-weight: 700;">${__('Table & Area')}</div>
-						<div style="font-size: 1rem; font-weight: 700; color: #0f172a;">${(String(ticket.table_no).startsWith('Room') ? ticket.table_no : ('Table ' + ticket.table_no))} &bull; ${ticket.area}</div>
+						<div style="font-size: 0.8rem; color: var(--rs-muted); text-transform: uppercase; font-weight: 700;">${__('Table & Area')}</div>
+						<div style="font-size: 1rem; font-weight: 700; color: var(--rs-ink);">${(String(ticket.table_no).startsWith('Room') ? ticket.table_no : ('Table ' + ticket.table_no))} &bull; ${ticket.area}</div>
 					</div>
 					<div>
-						<div style="font-size: 0.8rem; color: #64748b; text-transform: uppercase; font-weight: 700;">${__('Customer')}</div>
-						<div style="font-size: 1rem; font-weight: 700; color: #0f172a;">${frappe.utils.escape_html(ticket.customer || 'Guest')}</div>
+						<div style="font-size: 0.8rem; color: var(--rs-muted); text-transform: uppercase; font-weight: 700;">${__('Customer')}</div>
+						<div style="font-size: 1rem; font-weight: 700; color: var(--rs-ink);">${frappe.utils.escape_html(ticket.customer || 'Guest')}</div>
 					</div>
 					<div>
-						<div style="font-size: 0.8rem; color: #64748b; text-transform: uppercase; font-weight: 700;">${__('Status')}</div>
-						<div><span class="badge" style="background: #e0e7ff; color: #4338ca; font-weight: 700; padding: 4px 10px; border-radius: 4px;">${ticket.status}</span></div>
+						<div style="font-size: 0.8rem; color: var(--rs-muted); text-transform: uppercase; font-weight: 700;">${__('Status')}</div>
+						<div><span class="badge" style="background: var(--rs-accent-soft); color: var(--rs-accent-ink); font-weight: 700; padding: 4px 10px; border-radius: 4px;">${ticket.status}</span></div>
 					</div>
 				</div>
 
-				<div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 8px; color: #1e293b;">
-					<i class="fa fa-list-alt" style="color: #4f46e5;"></i> ${__('Dish-by-Dish Recipe Requirements')}
+				<div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 8px; color: var(--rs-ink);">
+					<i class="fa fa-list-alt" style="color: var(--rs-accent-ink);"></i> ${__('Dish-by-Dish Recipe Requirements')}
 				</div>
 
 				<div style="overflow-x: auto; margin-bottom: 16px;">
 					<table class="table table-bordered" style="width: 100%; font-size: 0.85rem; margin-bottom: 0;">
-						<thead style="background: #f1f5f9; color: #334155; font-size: 0.8rem; text-transform: uppercase;">
+						<thead style="background: var(--rs-sunken-2); color: var(--rs-ink-2); font-size: 0.8rem; text-transform: uppercase;">
 							<tr>
 								<th>${__('Dish')}</th>
 								<th style="text-align: center;">${__('Qty')}</th>
@@ -885,8 +784,8 @@ class KitchenDisplaySystem {
 					</table>
 				</div>
 
-				<div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 8px; color: #1e293b;">
-					<i class="fa fa-calculator" style="color: #4f46e5;"></i> ${__('Aggregated Ingredient Consumption')}
+				<div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 8px; color: var(--rs-ink);">
+					<i class="fa fa-calculator" style="color: var(--rs-accent-ink);"></i> ${__('Aggregated Ingredient Consumption')}
 				</div>
 				<div style="display: flex; flex-wrap: wrap; gap: 4px;">
 					${summaryChips}
@@ -980,17 +879,17 @@ class KitchenDisplaySystem {
 			return `
 			<tr>
 				<td style="font-weight: 700;">${frappe.utils.escape_html(s.ingredient_name)}</td>
-				<td style="text-align: right; font-weight: 700; color: #1e293b;">${reqDisp}</td>
-				<td style="text-align: right; color: #dc2626; font-weight: 700;">${s.kitchen_stock} ${stockUnit}</td>
-				<td style="text-align: right; color: #16a34a; font-weight: 700;">${s.warehouse_stock} ${stockUnit}</td>
-				<td style="text-align: right; font-weight: 800; color: #d97706;">${s.kitchen_missing_qty} ${stockUnit}</td>
+				<td style="text-align: right; font-weight: 700; color: var(--rs-ink);">${reqDisp}</td>
+				<td style="text-align: right; color: var(--rs-bad-ink); font-weight: 700;">${s.kitchen_stock} ${stockUnit}</td>
+				<td style="text-align: right; color: var(--rs-ok); font-weight: 700;">${s.warehouse_stock} ${stockUnit}</td>
+				<td style="text-align: right; font-weight: 800; color: var(--rs-warn-ink);">${s.kitchen_missing_qty} ${stockUnit}</td>
 			</tr>
 			`;
 		}).join('');
 
 		let html = `
 			<div style="padding: 4px;">
-				<div class="alert alert-warning" style="background: #fffbeb; border: 1px solid #fef3c7; color: #92400e; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px;">
+				<div class="alert alert-warning" style="background: var(--rs-warn-soft); border: 1px solid var(--rs-warn-soft); color: var(--rs-warn-ink); padding: 10px 14px; border-radius: 6px; margin-bottom: 14px;">
 					<i class="fa fa-exclamation-triangle"></i>
 					<strong>${__('Kitchen Stock Required Before Cooking')}</strong>
 					<div style="font-size: 0.85rem; margin-top: 4px;">
@@ -999,7 +898,7 @@ class KitchenDisplaySystem {
 				</div>
 
 				<table class="table table-bordered" style="width: 100%; font-size: 0.85rem; margin-bottom: 14px;">
-					<thead style="background: #f1f5f9;">
+					<thead style="background: var(--rs-sunken-2);">
 						<tr>
 							<th>${__('Ingredient')}</th>
 							<th style="text-align: right;">${__('Required')}</th>
@@ -1105,21 +1004,21 @@ class KitchenDisplaySystem {
 
 			let rows = items.map(i => {
 				let kBadge = i.kitchen_stock > 0 
-					? `<span class="badge badge-success" style="background: #ecfdf5; color: #047857; font-weight: 700; padding: 4px 8px; border-radius: 4px;">${i.kitchen_stock} ${i.unit}</span>`
-					: `<span class="badge badge-danger" style="background: #fef2f2; color: #b91c1c; font-weight: 700; padding: 4px 8px; border-radius: 4px;">0 ${i.unit} (Empty)</span>`;
+					? `<span class="badge badge-success" style="background: var(--rs-ok-soft); color: var(--rs-ok-ink); font-weight: 700; padding: 4px 8px; border-radius: 4px;">${i.kitchen_stock} ${i.unit}</span>`
+					: `<span class="badge badge-danger" style="background: var(--rs-bad-soft); color: var(--rs-bad-ink); font-weight: 700; padding: 4px 8px; border-radius: 4px;">0 ${i.unit} (Empty)</span>`;
 
-				let wBadge = `<span style="font-weight: 700; color: #1e293b;">${i.warehouse_stock} ${i.unit}</span>`;
+				let wBadge = `<span style="font-weight: 700; color: var(--rs-ink);">${i.warehouse_stock} ${i.unit}</span>`;
 
 				return `
 					<tr>
-						<td style="font-weight: 700; color: #4f46e5;">${frappe.utils.escape_html(i.item_code)}</td>
+						<td style="font-weight: 700; color: var(--rs-accent-ink);">${frappe.utils.escape_html(i.item_code)}</td>
 						<td>
-							<div style="font-weight: 700; color: #0f172a;">${frappe.utils.escape_html(i.name)}</div>
-							<div style="font-size: 0.75rem; color: #64748b;">${frappe.utils.escape_html(i.category)} &bull; ${frappe.utils.escape_html(i.location)}</div>
+							<div style="font-weight: 700; color: var(--rs-ink);">${frappe.utils.escape_html(i.name)}</div>
+							<div style="font-size: 0.75rem; color: var(--rs-muted);">${frappe.utils.escape_html(i.category)} &bull; ${frappe.utils.escape_html(i.location)}</div>
 						</td>
 						<td style="text-align: right;">${wBadge}</td>
 						<td style="text-align: right;">${kBadge}</td>
-						<td style="text-align: right; font-weight: 600; color: #64748b;">${i.quantity} ${i.unit}</td>
+						<td style="text-align: right; font-weight: 600; color: var(--rs-muted);">${i.quantity} ${i.unit}</td>
 						<td style="text-align: center;">
 							<button type="button" class="btn btn-xs btn-primary btn-quick-transfer" data-item="${frappe.utils.escape_html(i.name)}" data-unit="${i.unit}" data-warehouse="${i.warehouse_stock}" style="font-weight: 700; padding: 2px 8px;">
 								<i class="fa fa-arrow-right"></i> ${__('Transfer to Kitchen')}
@@ -1136,35 +1035,35 @@ class KitchenDisplaySystem {
 
 			let movRows = movements.map(m => `
 				<tr>
-					<td style="font-size: 0.8rem; color: #64748b;">${m.timestamp}</td>
+					<td style="font-size: 0.8rem; color: var(--rs-muted);">${m.timestamp}</td>
 					<td style="font-weight: 700;">${frappe.utils.escape_html(m.item_name)}</td>
-					<td><span class="badge" style="background: #eff6ff; color: #1d4ed8; font-weight: 600; padding: 3px 6px;">${m.movement_type}</span></td>
+					<td><span class="badge" style="background: var(--rs-info-soft); color: var(--rs-info-ink); font-weight: 600; padding: 3px 6px;">${m.movement_type}</span></td>
 					<td style="text-align: right; font-weight: 700;">${m.qty} ${m.unit}</td>
 					<td>${frappe.utils.escape_html(m.from_location)} &rarr; ${frappe.utils.escape_html(m.to_location)}</td>
-					<td><span style="font-size: 0.8rem; color: #475569;">${frappe.utils.escape_html(m.user || 'Chef')}</span></td>
-					<td style="font-size: 0.8rem; color: #64748b;">${frappe.utils.escape_html(m.reason || '')}</td>
+					<td><span style="font-size: 0.8rem; color: var(--rs-ink-2);">${frappe.utils.escape_html(m.user || 'Chef')}</span></td>
+					<td style="font-size: 0.8rem; color: var(--rs-muted);">${frappe.utils.escape_html(m.reason || '')}</td>
 				</tr>
 			`).join('');
 
 			let html = `
 				<div class="kds-kitchen-stock-container" style="padding: 4px;">
 					<!-- Top Transfer Form -->
-					<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-bottom: 16px;">
-						<div style="font-weight: 800; font-size: 0.95rem; margin-bottom: 10px; color: #0f172a; display: flex; align-items: center; justify-content: space-between;">
-							<span><i class="fa fa-exchange" style="color: #4f46e5;"></i> ${__('Warehouse to Kitchen Stock Movement')}</span>
-							<span style="font-size: 0.8rem; color: #64748b; font-weight: 500;">${__('Stock moves from warehouse storage to kitchen counter')}</span>
+					<div style="background: var(--rs-sunken); border: 1px solid var(--rs-line); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px;">
+						<div style="font-weight: 800; font-size: 0.95rem; margin-bottom: 10px; color: var(--rs-ink); display: flex; align-items: center; justify-content: space-between;">
+							<span><i class="fa fa-exchange" style="color: var(--rs-accent-ink);"></i> ${__('Warehouse to Kitchen Stock Movement')}</span>
+							<span style="font-size: 0.8rem; color: var(--rs-muted); font-weight: 500;">${__('Stock moves from warehouse storage to kitchen counter')}</span>
 						</div>
 						<div class="row" style="margin-bottom: 0;">
 							<div class="col-sm-4">
-								<label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 4px;">${__('Select Ingredient')}</label>
+								<label style="font-size: 0.8rem; font-weight: 700; color: var(--rs-ink-2); margin-bottom: 4px;">${__('Select Ingredient')}</label>
 								<select class="form-control input-sm" id="kds-trans-item">${itemOptions}</select>
 							</div>
 							<div class="col-sm-2">
-								<label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 4px;">${__('Transfer Qty')}</label>
+								<label style="font-size: 0.8rem; font-weight: 700; color: var(--rs-ink-2); margin-bottom: 4px;">${__('Transfer Qty')}</label>
 								<input type="number" step="0.1" min="0.1" class="form-control input-sm" id="kds-trans-qty" placeholder="1.0" value="1.0">
 							</div>
 							<div class="col-sm-3">
-								<label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 4px;">${__('Staff Member')}</label>
+								<label style="font-size: 0.8rem; font-weight: 700; color: var(--rs-ink-2); margin-bottom: 4px;">${__('Staff Member')}</label>
 								<input type="text" class="form-control input-sm" id="kds-trans-staff" value="${frappe.session.user_fullname || frappe.session.user || 'Head Chef'}">
 							</div>
 							<div class="col-sm-3" style="display: flex; align-items: flex-end;">
@@ -1185,7 +1084,7 @@ class KitchenDisplaySystem {
 						<div id="tab-kds-stock-inventory" class="tab-pane active">
 							<div style="overflow-x: auto; max-height: 380px;">
 								<table class="table table-bordered table-hover" style="font-size: 0.85rem; margin-bottom: 0;">
-									<thead style="background: #f1f5f9; position: sticky; top: 0; z-index: 2;">
+									<thead style="background: var(--rs-sunken-2); position: sticky; top: 0; z-index: 2;">
 										<tr>
 											<th>${__('Code')}</th>
 											<th>${__('Ingredient Name & Location')}</th>
@@ -1203,7 +1102,7 @@ class KitchenDisplaySystem {
 						<div id="tab-kds-stock-movements" class="tab-pane">
 							<div style="overflow-x: auto; max-height: 380px;">
 								<table class="table table-bordered table-striped" style="font-size: 0.8rem; margin-bottom: 0;">
-									<thead style="background: #f1f5f9; position: sticky; top: 0; z-index: 2;">
+									<thead style="background: var(--rs-sunken-2); position: sticky; top: 0; z-index: 2;">
 										<tr>
 											<th>${__('Date & Time')}</th>
 											<th>${__('Item Name')}</th>

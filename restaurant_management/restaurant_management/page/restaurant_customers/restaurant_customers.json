@@ -1,23 +1,29 @@
 {
-    "content": null,
-    "creation": "2026-11-03 15:00:00.000000",
-    "docstatus": 0,
-    "doctype": "Page",
-    "idx": 0,
-    "modified": "2026-11-03 15:00:00.000000",
-    "modified_by": "Administrator",
-    "module": "Restaurant Management",
-    "name": "restaurant-customers",
-    "owner": "Administrator",
-    "page_name": "restaurant-customers",
-    "roles": [
-        {
-            "role": "System Manager"
-        },
-        {
-            "role": "Restaurant Manager"
-        }
-    ],
-    "standard": "Yes",
-    "title": "Customers — RestroSphere"
+ "content": null,
+ "creation": "2026-11-03 15:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "idx": 0,
+ "modified": "2026-12-23 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Restaurant Management",
+ "name": "restaurant-customers",
+ "owner": "Administrator",
+ "page_name": "restaurant-customers",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Restaurant Manager"
+  },
+  {
+   "role": "Restaurant Owner"
+  },
+  {
+   "role": "Restaurant Cashier"
+  }
+ ],
+ "standard": "Yes",
+ "title": "Guests"
 }
