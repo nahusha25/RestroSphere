@@ -14,13 +14,13 @@ frappe.pages['restaurant-customers'].on_page_load = function (wrapper) {
 		if (wrapper.customers_page) {
 			wrapper.customers_page.open_register_dialog();
 		}
-	}, 'fa fa-user-plus');
+	}, 'user-plus');
 
 	page.add_button(__('Refresh'), function () {
 		if (wrapper.customers_page) {
 			wrapper.customers_page.fetch_data();
 		}
-	}, 'fa fa-refresh');
+	}, 'refresh-cw');
 
 	wrapper.customers_page = new RestaurantCustomersPage(wrapper, page);
 };
@@ -55,7 +55,7 @@ class RestaurantCustomersPage {
 				<header class="rc-brand-header">
 					<div class="rc-brand-left">
 						<div class="rc-brand-logo-frame">
-							<span class="rc-monogram">IB</span>
+							<span class="rc-monogram">RS</span>
 						</div>
 						<div class="rc-brand-meta">
 							<div class="rc-brand-title-row">

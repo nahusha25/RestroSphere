@@ -14,19 +14,19 @@ frappe.pages['restaurant-reports'].on_page_load = function (wrapper) {
 		if (wrapper.reports_page) {
 			wrapper.reports_page.fetch_data();
 		}
-	}, 'fa fa-refresh');
+	}, 'refresh-cw');
 
 	page.add_button(__('Export CSV'), function () {
 		if (wrapper.reports_page) {
 			wrapper.reports_page.export_csv();
 		}
-	}, 'fa fa-download');
+	}, 'download');
 
 	page.add_button(__('Print Report'), function () {
 		if (wrapper.reports_page) {
 			wrapper.reports_page.print_report();
 		}
-	}, 'fa fa-print');
+	}, 'printer');
 
 	wrapper.reports_page = new RestaurantReportsPage(wrapper, page);
 };
@@ -65,7 +65,7 @@ class RestaurantReportsPage {
 				<header class="rr-brand-header">
 					<div class="rr-brand-left">
 						<div class="rr-brand-logo-frame" title="RestroSphere">
-							<span class="rr-monogram">IB</span>
+							<span class="rr-monogram">RS</span>
 						</div>
 						<div class="rr-brand-meta">
 							<div class="rr-brand-title-row">
@@ -626,7 +626,7 @@ class RestaurantReportsPage {
 
 		// 1. Header & Period Info
 		this.container.find('#rr-brand-name').text(d.restaurant_info.name || 'RESTROSPHERE');
-		const loc = d.restaurant_info.address_lines ? d.restaurant_info.address_lines.slice(1).join(', ') : 'Nagarbhavi, Bengaluru, Karnataka';
+		const loc = d.restaurant_info.address_lines ? d.restaurant_info.address_lines.slice(1).map((l) => l.replace(/,\s*$/, '')).join(', ') : 'Nagarbhavi, Bengaluru, Karnataka';
 		this.container.find('#rr-brand-location').text(loc);
 		this.container.find('#rr-active-period-label').text(d.period_label || 'Today');
 		this.container.find('#rr-last-updated').text(frappe.datetime.now_time());

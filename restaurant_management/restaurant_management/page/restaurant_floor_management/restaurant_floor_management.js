@@ -23,13 +23,13 @@ frappe.pages['restaurant-floor-management'].on_page_load = function (wrapper) {
 				}
 			});
 		}
-	}, 'fa fa-plus');
+	}, 'plus');
 
 	page.add_button(__('Refresh'), function () {
 		if (wrapper.floor_mgmt) {
 			wrapper.floor_mgmt.refresh();
 		}
-	}, 'fa fa-refresh');
+	}, 'refresh-cw');
 
 	page.add_menu_item(__('Configure QR Customer Base URL'), function () {
 		frappe.call({
@@ -2993,7 +2993,7 @@ class FloorManagement {
 						</style>
 						<div class="qr-stand-card" style="border: 2px solid #0f172a; border-radius: 16px; padding: 24px; max-width: 380px; margin: 0 auto; background: #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,0.06); box-sizing: border-box;">
 							<div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px;">
-								<div style="width: 32px; height: 32px; border-radius: 8px; background: #0f172a; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-family: Georgia, serif; font-size: 14px;">IB</div>
+								<div style="width: 32px; height: 32px; border-radius: 8px; background: #0f172a; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-family: Georgia, serif; font-size: 14px;">RS</div>
 								<span class="qr-header-brand" style="font-size: 18px; font-weight: 800; color: #0f172a; letter-spacing: 1px;">RESTROSPHERE</span>
 							</div>
 							<div style="font-size: 11px; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Nagarbhavi, Bengaluru</div>

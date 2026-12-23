@@ -1,41 +1,64 @@
-# RestroSphere & Izensphere Stay & Dine
+# RestroSphere
 
-Integrated Frappe v16 hospitality platform combining **RestroSphere** (`restaurant_management`, repository root) and **Izensphere Stay & Dine** (`apps/izensphere_stay_and_dine/`, hotel PMS).
+**A complete restaurant operating system for Frappe v16: from the QR code on the table to the GST bill.**
 
-## Repository Layout
+![A Friday night replayed in RestroSphere](docs/images/showcase.gif)
 
-- **`restaurant_management/`** (root package) — RestroSphere floor & table management, table reservations (`/book`), table QR & room-service ordering (`/order`), Kitchen Display System (KDS), menu & recipes, billing & payments, customer management, reports, and warehouse/kitchen inventory.
-- **`apps/izensphere_stay_and_dine/`** — Izensphere Stay & Dine Hotel PMS (multi-property rooms, rates, reservations, pre-check-in, housekeeping, folios, GST billing, reports, and React SPA frontend).
+Open **`/showcase`** and watch a full evening of service in two minutes. The guests are simulated. Everything else is real: each seating, order, kitchen ticket, gram of stock, purchase order and payment runs through the same engine that runs the live restaurant. Drag the timeline to move through the night, or switch to a quiet Tuesday or a festival rush.
 
-## Key Routes
+## What it does
 
-| Flow | Route |
+| | |
 |---|---|
-| Unified Customer Booking Portal | `/customer-booking` |
-| Hotel Room Booking (`Izensphere Stay & Dine`) | `/hotel-book` → `/izensphere-stay-and-dine/book` |
-| Restaurant Table Reservation (`RestroSphere`) | `/book` |
-| In-Room Dining (Enter Room No) | `/order?mode=room` (or `/order?room=<room_no>&token=<token>`) |
-| Table QR Ordering | `/order?table=T-03` |
-| Hotel Staff Dashboard | `/izensphere-stay-and-dine` |
-| RestroSphere Dashboard | `/desk/restaurant-dashboard` |
-| Floor & Tables | `/desk/restaurant-floor-management` |
-| Kitchen Display (KDS) | `/desk/restaurant-kitchen-display` |
-| Menu Management | `/desk/restaurant-menu-management` |
-| Order Management | `/desk/restaurant-order-management` |
-| Billing & Payments | `/desk/restaurant-billing-payments` |
-| Inventory & Warehouse | `/desk/restaurant-inventory` |
+| ![Guest menu on a phone](docs/images/guest-menu.jpg) | **Guests order from their table.** Scan the QR code, enter the table passcode, order, add another round, call a waiter or ask for the bill. No app and no login. |
+| ![Kitchen display](docs/images/kitchen.jpg) | **The kitchen sees every round.** Tickets show live timers and the exact ingredients each dish needs. Starting a ticket deducts its recipe from kitchen stock, once. |
+| ![Floor plan](docs/images/floor.jpg) | **Staff run the floor visually.** Seat walk-ins, check in reservations, move tables and see what each party is waiting for. |
+| ![Reports](docs/images/reports.jpg) | **The numbers reconcile.** GST bills, UPI, card and cash payments, revenue by area and by dish, wastage and purchasing. |
+
+**Live floor:** staff also get a *Live floor* tab on `/showcase`, which shows the real dining room as it is right now. It works well on a wall screen.
+
+![Closing report](docs/images/closing-report.jpg)
+
+## How an order flows
+
+```mermaid
+flowchart LR
+    A[Reservation or walk-in] --> B[Table seated<br/>passcode issued]
+    B --> C[QR or POS order]
+    C --> D[Kitchen display]
+    D -->|start cooking| E[(Kitchen stock)]
+    F[(Warehouse)] -->|transfer| E
+    G[Purchase order] -->|goods receipt| F
+    D -->|served| H[GST bill]
+    H --> I[Payment]
+    I --> J[Table free<br/>reports updated]
+```
+
+## Engineering notes
+
+- **The showcase is a test of the engine.** [`service_replay.py`](restaurant_management/restaurant_management/services/service_replay.py) is a discrete-event simulator that drives the real `RestaurantStore` in an in-memory sandbox. Tests check that opening stock, minus what was cooked, plus deliveries, equals closing stock for every ingredient, and that payments add up to revenue.
+- **Safe to make public.** The replay never reads or writes live data, only three preset evenings exist, and results are cached.
+- **No front-end dependencies.** The isometric scene is plain Canvas 2D. Every frame is a function of the current minute, so the timeline scrubs both ways.
+- **Guest ordering is guarded.** Each seating gets a new passcode, and repeated submissions return the original order instead of creating a duplicate.
+
+## Routes
+
+| Page | Route |
+|---|---|
+| Showcase and live floor | `/showcase` |
+| Reserve a table | `/book` |
+| Order from a table | `/order?table=T-03` |
+| Dashboard | `/desk/restaurant-dashboard` |
+| Floor and tables | `/desk/restaurant-floor-management` |
+| Kitchen display | `/desk/restaurant-kitchen-display` |
+| Orders | `/desk/restaurant-order-management` |
+| Menu and recipes | `/desk/restaurant-menu-management` |
+| Billing and payments | `/desk/restaurant-billing-payments` |
+| Inventory and purchasing | `/desk/restaurant-inventory` |
 | Customers | `/desk/restaurant-customers` |
 | Reports | `/desk/restaurant-reports` |
 
-## Integration Highlights
-
-- **Unified Booking & Sync:** `/customer-booking` offers room booking, table reservation, and in-room dining entry. Hotel bookings sync to Reception (`Reservations`, `Reservation Calendar`, `Today's Overview`) via Socket.IO with `sync_pulse` fallback polling.
-- **Room Service → KDS → Hotel Folio:** Room-service orders (from Reception or `/order?mode=room` / room QR) are scoped to the exact property, room, and active stay, routed to the live RestroSphere KDS, deduct recipe ingredients from kitchen stock upon preparation, and post charges idempotently to the guest's hotel folio upon delivery.
-- **Staff Check-in & Permissions:** Staff can confirm pending-advance bookings and check guests in directly from the Reservation drawer (`Confirm booking` / `Confirm & Check in`), and hotel staff roles have access to RestroSphere Floor, KDS, Menu, Orders, and Inventory pages.
-
-## Installation
-
-### 1. Install RestroSphere (`restaurant_management`)
+## Install
 
 ```bash
 cd $PATH_TO_YOUR_BENCH
@@ -43,39 +66,21 @@ bench get-app https://github.com/nahusha25/RestroSphere.git --branch version-16
 bench --site <your-site> install-app restaurant_management
 ```
 
-### 2. Install Izensphere Stay & Dine (`apps/izensphere_stay_and_dine`)
-
-Install the `izensphere_stay_and_dine` app from `apps/izensphere_stay_and_dine/` in this repository (requires `payments`):
+Run the tests:
 
 ```bash
-# From your bench apps directory, link or copy apps/izensphere_stay_and_dine
-bench --site <your-site> install-app izensphere_stay_and_dine
-bench --site <your-site> migrate
+bench --site <your-site> set-config allow_tests true
+bench --site <your-site> run-tests --module restaurant_management.tests.test_service_flow
 ```
 
-To rebuild the Hotel SPA frontend:
+## Current limits
 
-```bash
-cd apps/izensphere_stay_and_dine/frontend
-npm ci
-npm run build
-```
+Orders, tables, menu and stock are stored in one JSON file per site, which suits a demo or a single small outlet. Two staff saving at the same instant can overwrite each other, so move this data to Frappe DocTypes before heavy use. Reservations already use a DocType with table locking.
 
-## Contributing
+## Optional: hotel integration
 
-This app uses `pre-commit` for code formatting and linting (`ruff`, `eslint`, `prettier`, `pyupgrade`):
-
-```bash
-cd apps/restaurant_management
-pre-commit install
-```
-
-### CI
-
-- **CI:** Installs the app and runs unit tests on push to `develop`.
-- **Linters:** Runs [Frappe Semgrep Rules](https://github.com/frappe/semgrep-rules) and `pip-audit` on pull requests.
+RestroSphere runs on its own. If you also install **Stay & Dine** from [`apps/izensphere_stay_and_dine`](apps/izensphere_stay_and_dine), it adds room-service ordering that posts to the guest's folio, and room booking on `/customer-booking`.
 
 ## License
 
-- `restaurant_management`: MIT
-- `izensphere_stay_and_dine`: See `apps/izensphere_stay_and_dine/license.txt` (AGPL-3.0)
+RestroSphere is MIT licensed. Icons are from [Lucide](https://lucide.dev) (ISC). Stay & Dine has its own licence (AGPL-3.0).

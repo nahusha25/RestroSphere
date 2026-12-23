@@ -509,11 +509,11 @@
 		<div class="brand-header-inner">
 			<a href="/customer-booking" class="rm-brand-left">
 				<div class="rm-brand-logo-frame">
-					<span class="rm-monogram">IB</span>
+					<span class="rm-monogram">RS</span>
 				</div>
 				<div class="rm-brand-meta">
-					<span class="rm-brand-name">RestroSphere · RestroSphere</span>
-					<span class="rm-brand-tagline">Hotel Stays • Fine Dining • Room Service</span>
+					<span class="rm-brand-name">RestroSphere</span>
+					<span class="rm-brand-tagline">{% if hotel_installed %}Hotel Stays • Fine Dining • Room Service{% else %}Table Reservations • Digital Menu • QR Ordering{% endif %}</span>
 				</div>
 			</a>
 			<div class="rm-brand-right">
@@ -529,12 +529,13 @@
 	<main class="main-content">
 		<section class="hero-section">
 			<div class="hero-pill">Official Guest Portal</div>
-			<h1 class="hero-title">Experience Hospitality at its Finest</h1>
-			<p class="hero-subtitle">Welcome to RestroSphere and RestroSphere. Choose a room stay or dining reservation below for instant confirmation.</p>
+			<h1 class="hero-title">{% if hotel_installed %}Book a room or a table{% else %}Your table is waiting{% endif %}</h1>
+			<p class="hero-subtitle">{% if hotel_installed %}Choose a room stay or a dining reservation below for instant confirmation.{% else %}Reserve in under a minute and get instant confirmation.{% endif %}</p>
 		</section>
 
-		<section class="choices-grid">
-			<!-- Option 1: RestroSphere — Book a Room -->
+		<section class="choices-grid"{% if not hotel_installed %} style="grid-template-columns:minmax(0,520px);justify-content:center"{% endif %}>
+			{% if hotel_installed %}
+			<!-- Option 1: Book a Room (needs the hotel app) -->
 			<div class="choice-card hotel" id="card-hotel">
 				<div class="card-top">
 					<div class="card-header-row">
@@ -543,7 +544,7 @@
 						</div>
 						<span class="card-badge">Hotel Stay & Suites</span>
 					</div>
-					<h2 class="card-title">RestroSphere</h2>
+					<h2 class="card-title">Stay with us</h2>
 					<p class="card-description">
 						Select your dates, compare room types from luxury suites to beach villas, and confirm your stay with Pay at Property.
 					</p>
@@ -568,7 +569,7 @@
 				</div>
 				<div class="card-actions">
 					<a href="/hotel-book" class="btn-primary-choice" id="btn-book-room">
-						<span>RestroSphere — Book a Room</span>
+						<span>Book a Room</span>
 						<span aria-hidden="true">→</span>
 					</a>
 					<a href="/stay" class="btn-secondary-link" id="link-my-stay">
@@ -577,7 +578,8 @@
 				</div>
 			</div>
 
-			<!-- Option 2: RestroSphere — Reserve a Table -->
+			{% endif %}
+			<!-- Option 2: Reserve a Table -->
 			<div class="choice-card restaurant" id="card-restaurant">
 				<div class="card-top">
 					<div class="card-header-row">
@@ -586,7 +588,7 @@
 						</div>
 						<span class="card-badge">Bistro Dining</span>
 					</div>
-					<h2 class="card-title">RestroSphere</h2>
+					<h2 class="card-title">Dine with us</h2>
 					<p class="card-description">
 						Reserve a dining table in our Main Dining Hall, Garden Patio, or Rooftop Terrace. Chef-curated North Indian cuisine and tandoor specialties.
 					</p>
@@ -611,7 +613,7 @@
 				</div>
 				<div class="card-actions">
 					<a href="/book" class="btn-primary-choice" id="btn-reserve-table">
-						<span>RestroSphere — Reserve a Table</span>
+						<span>Reserve a Table</span>
 						<span aria-hidden="true">→</span>
 					</a>
 					<a href="/book?manage=1" class="btn-secondary-link" id="link-manage-table">
@@ -621,6 +623,7 @@
 			</div>
 		</section>
 
+		{% if hotel_installed %}
 		<!-- In-Room Dining Quick Access -->
 		<div class="info-banner">
 			<div class="info-banner-text">
@@ -629,11 +632,12 @@
 			</div>
 			<a href="/order?mode=room" class="info-banner-link" id="link-room-service">Room Service Menu →</a>
 		</div>
+		{% endif %}
 	</main>
 
 	<!-- Footer -->
 	<footer class="page-footer">
-		<p>© 2026 RestroSphere & RestroSphere. All rights reserved. • High Quality Dining & Boutique Hospitality</p>
+		<p>© 2026 RestroSphere. All rights reserved.</p>
 	</footer>
 
 </body>

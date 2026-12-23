@@ -14,7 +14,7 @@ frappe.pages['restaurant-kitchen-display'].on_page_load = function (wrapper) {
 		if (wrapper.kds) {
 			wrapper.kds.fetch_data(false);
 		}
-	}, 'fa fa-refresh');
+	}, 'refresh-cw');
 
 	page.add_menu_item(__('Reset Demo Orders'), function () {
 		frappe.confirm(

@@ -2794,13 +2794,18 @@ class RestaurantStore:
 			"order_amount": target.get("order_amount", ""),
 		}
 
+	@staticmethod
+	def is_hotel_installed():
+		"""Room service needs the optional hotel app; RestroSphere must work without it."""
+		return "izensphere_stay_and_dine" in frappe.get_installed_apps()
+
 	@classmethod
 	def get_active_room_reservation(cls, room_no, property=None, token=None):
 		"""
 		Retrieves the active Checked In reservation for a given hotel room.
 		Matches on exact Room doctype name or any Room sharing room_number across properties.
 		"""
-		if not room_no:
+		if not room_no or not cls.is_hotel_installed():
 			return None
 		clean_tok = str(token).strip() if token else ""
 		if clean_tok:
@@ -3101,6 +3106,21 @@ class RestaurantStore:
 	# =========================================================================
 	# Dashboard Operations (Directly computed from shared data)
 	# =========================================================================
+	@staticmethod
+	def get_average_prep_time(orders, sample=50):
+		"""Average minutes from "Preparing" to "Ready" over the latest finished kitchen rounds."""
+		durations = []
+		for order in orders:
+			for batch in order.get("batches") or []:
+				if batch.get("preparing_at") and batch.get("ready_at"):
+					start = frappe.utils.get_datetime(batch["preparing_at"])
+					end = frappe.utils.get_datetime(batch["ready_at"])
+					durations.append(max(0, (end - start).total_seconds() / 60))
+		if not durations:
+			return ""
+		recent = durations[:sample]
+		return _("{0} min").format(max(1, round(sum(recent) / len(recent))))
+
 	@classmethod
 	def get_dashboard_data(cls):
 		"""
@@ -3350,7 +3370,7 @@ class RestaurantStore:
 				"pending_kitchen_orders": pending_kitchen_count,
 				"paid_bills": paid_bills_count,
 				"pending_payments": pending_bills_count,
-				"avg_prep_time": "14 mins",
+				"avg_prep_time": cls.get_average_prep_time(orders),
 			},
 			"sales_analytics": {
 				"labels": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
@@ -4216,7 +4236,7 @@ class RestaurantStore:
 		- Preserves previously ordered dishes.
 		- Appends new items tagged with round number.
 		- Dispatches ONLY the newly added items to KDS as a distinct round ticket (e.g. ORD-2026-0150-R2).
-		- Deducts inventory ingredients ONLY for the newly added items.
+		- Leaves stock deduction to the KDS, which runs once when the new round starts cooking.
 		- Recalculates order subtotal, 5% GST tax, and total.
 		- Updates table order amount.
 		- Synchronizes existing bill if already generated pre-payment.
@@ -4313,14 +4333,7 @@ class RestaurantStore:
 		# Check stock availability for new items only
 		cls.validate_order_ingredients(data, new_order_items)
 
-		# Deduct inventory ONLY for the new items if order is actively preparing or served
-		if target_order.get("status") in ["Preparing", "Ready", "Served"]:
-			cls._deduct_inventory_for_order(data, {
-				"order_id": target_order.get("order_id"),
-				"table_no": target_order.get("table_no"),
-				"items": new_order_items,
-				"inventory_deducted": False,
-			}, batch_id=batch_id)
+		# Kitchen stock is deducted once, when the KDS starts cooking this round.
 
 		now_dt = frappe.utils.now_datetime()
 		created_at_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
@@ -4587,15 +4600,19 @@ class RestaurantStore:
 				bill["formatted_total"] = "₹0"
 				bill["formatted_amount"] = "₹0"
 				bill["status"] = "Cancelled"
+			# Save before release_table(), which reloads the store from disk
+			cls.save_data(data)
 			if table and table.get("order_id") == order_id:
 				cls.release_table(table_no)
-				data = cls.get_data()
+			return order
 
 		elif new_status == "Paid":
 			order["payment_status"] = "Paid"
+			# Save before release_table(), which reloads the store from disk
+			cls.save_data(data)
 			if table and table.get("order_id") == order_id:
 				cls.release_table(table_no)
-				data = cls.get_data()
+			return order
 
 		elif new_status == "Billed":
 			order["status"] = "Billed"
@@ -4883,11 +4900,20 @@ class RestaurantStore:
 		if new_status in ["Preparing", "Ready", "Served", "Delivered"]:
 			if target_batch and not target_batch.get("inventory_deducted"):
 				cls._deduct_inventory_for_order(data, target_order, batch_id=target_batch.get("batch_id"))
-			elif target_order and not target_order.get("inventory_deducted"):
+			elif not target_batch:
 				cls._deduct_inventory_for_order(data, target_order)
 		elif new_status == "Cancelled":
 			if target_order.get("inventory_deducted"):
-				cls._reverse_inventory_for_order(data, target_order)
+				cls._reverse_inventory_for_order(
+					data, target_order, batch_id=target_batch.get("batch_id") if target_batch else None
+				)
+
+		# Stamp each kitchen stage once so prep time is measured, not assumed
+		stage_key = {"Preparing": "preparing_at", "Ready": "ready_at", "Served": "served_at"}.get(new_status)
+		if stage_key:
+			stamp = frappe.utils.now_datetime().strftime("%Y-%m-%d %H:%M:%S")
+			for b in [target_batch] if target_batch else target_order.get("batches", []):
+				b.setdefault(stage_key, stamp)
 
 		if target_batch:
 			target_batch["status"] = new_status
@@ -5213,6 +5239,8 @@ class RestaurantStore:
 				bills = data.get("bills", [])
 				orders = data.get("orders", [])
 				order = next((o for o in orders if o.get("order_id") == bill.get("order_id")), order)
+				# Use the reloaded bill; the returned one is a copy that would never be saved
+				bill = next(b for b in bills if b.get("bill_no") == bill["bill_no"])
 			else:
 				frappe.throw(_("Order {0} has no bill and cannot be paid until served").format(order.get("order_id")))
 
@@ -5260,12 +5288,13 @@ class RestaurantStore:
 		# Release table safely (closes only current visit, never cancels reservations)
 		table_no = order.get("table_no") if order else (bill.get("table_no") if bill else None)
 		released_table = None
+		# Persist the payment first: release_table() reloads the store from disk, so an
+		# unsaved payment would be silently dropped and the bill would stay Unpaid.
+		cls.save_data(data)
 		if table_no:
 			cls.release_table(table_no)
 			released_table = table_no
-			data = cls.get_data()
 
-		cls.save_data(data)
 		return {
 			"success": True,
 			"bill": bill,
@@ -5729,6 +5758,13 @@ class RestaurantStore:
 		- Only approved recipes participate in inventory deduction.
 		- Logs persistent 'Kitchen Usage' movements with order/batch reference.
 		"""
+		if batch_id is None and order.get("batches"):
+			# Each round tracks its own deduction, so a whole-order call only covers uncooked rounds
+			for b in order["batches"]:
+				if b.get("status") != "Cancelled":
+					cls._deduct_inventory_for_order(data, order, batch_id=b.get("batch_id"), staff_name=staff_name)
+			return
+
 		if order.get("inventory_deducted") and batch_id is None:
 			return
 
@@ -5786,7 +5822,7 @@ class RestaurantStore:
 		aggregated_needs = {}
 		for inv_item, deduct_qty, dish_name, portion in deduction_plan:
 			code = inv_item.get("item_code") or inv_item.get("name")
-			aggregated_needs[code] = aggregated_needs.get(code, 0.0) + deduct_qty
+			aggregated_needs[code] = round(aggregated_needs.get(code, 0.0) + deduct_qty, 3)
 
 		kitchen_shortages = []
 		for code, total_needed in aggregated_needs.items():
@@ -5853,13 +5889,26 @@ class RestaurantStore:
 		order["consumed_ingredients"].extend(consumed_log)
 
 	@classmethod
-	def _reverse_inventory_for_order(cls, data, order, staff_name=None):
+	def _reverse_inventory_for_order(cls, data, order, batch_id=None, staff_name=None):
 		"""
-		Reverses kitchen stock deduction once when order is cancelled.
+		Reverses kitchen stock deduction once when an order, or a single round of it, is cancelled.
+		Only rounds that were actually cooked are restored.
 		Restores stock back to kitchen_stock (leaves warehouse_stock intact).
 		Logs persistent 'Kitchen Usage Reversal' movements.
 		"""
 		if not order.get("inventory_deducted"):
+			return
+
+		batches = order.get("batches", [])
+		cooked = [
+			b for b in batches
+			if b.get("inventory_deducted") and (batch_id is None or b.get("batch_id") == batch_id)
+		]
+		if cooked:
+			items_to_restore = [it for b in cooked for it in b.get("items", [])]
+		elif batch_id is None:
+			items_to_restore = order.get("items", [])  # orders saved before per-round tracking
+		else:
 			return
 
 		menu = {it["item_id"]: it for it in data.get("menu_items", [])}
@@ -5869,7 +5918,7 @@ class RestaurantStore:
 		inv_map = {inv["name"].lower(): inv for inv in data.get("inventory", []) if inv.get("name")}
 		inv_by_code = {inv["item_code"]: inv for inv in data.get("inventory", []) if inv.get("item_code")}
 
-		for item in order.get("items", []):
+		for item in items_to_restore:
 			item_id_or_name = item.get("item_id") or item.get("name")
 			qty = int(item.get("qty", 1))
 			portion = item.get("portion", "Regular")
@@ -5917,9 +5966,9 @@ class RestaurantStore:
 					user=staff_name or frappe.session.user or "Administrator",
 				)
 
-		order["inventory_deducted"] = False
-		for b in order.get("batches", []):
+		for b in cooked:
 			b["inventory_deducted"] = False
+		order["inventory_deducted"] = any(b.get("inventory_deducted") for b in batches)
 
 	@classmethod
 	def get_inventory_dashboard_data(cls, category=None, location=None, status=None, search=None):
@@ -6431,7 +6480,11 @@ class RestaurantStore:
 		if current_qty < qty_val:
 			frappe.throw(_("Cannot record wastage exceeding current stock."))
 
-		item["quantity"] = round(current_qty - qty_val, 3)
+		# Take waste from the kitchen first, then the warehouse; the total is always their sum
+		from_kitchen = min(float(item.get("kitchen_stock", 0.0)), qty_val)
+		item["kitchen_stock"] = round(float(item.get("kitchen_stock", 0.0)) - from_kitchen, 3)
+		item["warehouse_stock"] = round(max(0.0, float(item.get("warehouse_stock", 0.0)) - (qty_val - from_kitchen)), 3)
+		item["quantity"] = round(item["warehouse_stock"] + item["kitchen_stock"], 3)
 		item["last_updated"] = frappe.utils.now_datetime().strftime("%Y-%m-%d %H:%M:%S")
 
 		mov = cls._record_movement_internal(
@@ -6584,27 +6637,9 @@ class RestaurantStore:
 		}
 		pos.append(po)
 
-		if auto_receive:
-			po["status"] = "Received"
-			po["received_at"] = frappe.utils.now_datetime().strftime("%Y-%m-%d %H:%M:%S")
-			for it in clean_items:
-				iname = it["item_name"]
-				inv_item = inv_map[iname]
-				inv_item["quantity"] = round(inv_item.get("quantity", 0) + it["qty"], 3)
-				inv_item["last_updated"] = frappe.utils.now_datetime().strftime("%Y-%m-%d %H:%M:%S")
-				cls._record_movement_internal(
-					data,
-					item_name=iname,
-					movement_type="Goods Receipt",
-					qty=it["qty"],
-					unit=inv_item.get("unit", "kg"),
-					from_location=sup.get("name"),
-					to_location=inv_item.get("location", "Dry Storage"),
-					reason=f"Goods Receipt for {po_number} ({sup.get('name')})",
-					reference=po_number,
-				)
-
 		cls.save_data(data)
+		if auto_receive:
+			return cls.confirm_goods_receipt(po_number)
 		return po
 
 	@classmethod
@@ -7838,7 +7873,7 @@ def api_get_table_menu(table_no, visit_code=None, property=None):
 
 
 @frappe.whitelist(allow_guest=True)
-def api_verify_table_passcode(table_no, visit_code):
+def api_verify_table_passcode(table_no, visit_code, property=None):
 	"""
 	Validates that the entered passcode matches the seated table visit or active hotel room stay.
 	"""

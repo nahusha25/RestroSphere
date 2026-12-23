@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>{{ title }}</title>
+	<meta name="description" content="Watch a full evening of restaurant service, from first guest to last bill, processed by the RestroSphere engine.">
+	<meta name="theme-color" content="#141a33">
+	<link rel="icon" href="/assets/restaurant_management/logo.jpg">
+	<link rel="stylesheet" href="/assets/restaurant_management/css/showcase.css?v={{ asset_version }}">
+</head>
+<body data-staff="{{ 1 if is_staff else 0 }}">
+	<main class="stage" id="stage">
+		<canvas id="scene" role="img" aria-label="Animated view of the restaurant: kitchen, dining hall, garden patio and rooftop terrace"></canvas>
+
+		<header class="top">
+			<a class="brand" href="/showcase">
+				<svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><circle cx="20" cy="20" r="13" fill="#2f86f6"/><circle cx="15" cy="15" r="4" fill="#9fd4ff"/><ellipse cx="20" cy="20" rx="18" ry="6.5" fill="none" stroke="#5fe0f5" stroke-width="2" transform="rotate(-12 20 20)"/></svg>
+				<span>RestroSphere</span>
+			</a>
+			<nav class="modes" id="modes" aria-label="Choose an evening"></nav>
+		</header>
+
+		<section class="readout" aria-label="Service so far">
+			<p class="clock" id="clock">6:30 PM</p>
+			<dl>
+				<div><dt>Taken</dt><dd id="k-rev">₹0</dd></div>
+				<div><dt id="k-guests-label">Guests seated</dt><dd id="k-guests">0</dd></div>
+				<div><dt>Tables in use</dt><dd id="k-tables">0 / 20</dd></div>
+			</dl>
+		</section>
+
+		<ul class="legend" id="legend" aria-label="What the light above each table means"></ul>
+
+		<aside class="side">
+			<section class="rail" aria-label="Kitchen tickets">
+				<h2>Kitchen <span id="rail-count"></span></h2>
+				<ol id="tickets"></ol>
+			</section>
+			<section class="pantry" id="pantry" aria-label="Ingredient stock">
+				<h2>Pantry</h2>
+				<ul id="stock"></ul>
+			</section>
+		</aside>
+
+		<p class="caption" id="caption"></p>
+
+		<div class="tip" id="tip" hidden></div>
+
+		<section class="transport" id="transport" aria-label="Playback">
+			<button type="button" id="play" class="play" aria-label="Play"></button>
+			<div class="track">
+				<svg id="curve" preserveAspectRatio="none" viewBox="0 0 1000 100" aria-hidden="true"></svg>
+				<div class="marks" id="marks" aria-hidden="true"></div>
+				<input type="range" id="seek" min="0" max="1000" value="0" step="0.5" aria-label="Time of evening">
+			</div>
+			<button type="button" id="speed" class="speed" aria-label="Playback speed">1×</button>
+		</section>
+
+		<section class="intro" id="intro">
+			<h1 id="intro-title">A whole night of service, in two minutes.</h1>
+			<p id="intro-text">Every seat, order, gram of stock and rupee is processed by the same RestroSphere engine that runs the real floor.</p>
+			<button type="button" id="open" disabled>Setting the tables…</button>
+		</section>
+
+		<section class="closing" id="closing" hidden aria-label="End of service">
+			<div class="receipt" id="receipt"></div>
+			<div class="closing-actions">
+				<button type="button" id="replay" class="primary">Watch it again</button>
+				<a href="/order?table=T-03">See the guest menu</a>
+				<a href="/book">Book a table</a>
+				<a href="/desk/restaurant-dashboard">Staff desk</a>
+			</div>
+		</section>
+	</main>
+	<script src="/assets/restaurant_management/js/showcase.js?v={{ asset_version }}"></script>
+</body>
+</html>

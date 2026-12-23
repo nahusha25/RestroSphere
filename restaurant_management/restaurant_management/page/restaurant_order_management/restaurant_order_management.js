@@ -22,14 +22,14 @@ frappe.pages['restaurant-order-management'].on_page_load = function (wrapper) {
 				}
 			});
 		}
-	}, 'fa fa-plus');
+	}, 'plus');
 
 	// Secondary Action: Refresh
 	page.add_button(__('Refresh'), function () {
 		if (wrapper.order_mgmt) {
 			wrapper.order_mgmt.fetch_data();
 		}
-	}, 'fa fa-refresh');
+	}, 'refresh-cw');
 
 	// Menu Action: Reset Demo Orders
 	page.add_menu_item(__('Reset Demo Orders'), function () {

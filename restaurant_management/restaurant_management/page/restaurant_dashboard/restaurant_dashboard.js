@@ -21,13 +21,17 @@ frappe.pages['restaurant-dashboard'].on_page_load = function (wrapper) {
 		} else {
 			frappe.set_route('restaurant-order-management', 'new-order');
 		}
-	}, 'fa fa-plus');
+	}, 'plus');
 
 	page.add_button(__('Refresh'), function () {
 		if (wrapper.dashboard) {
 			wrapper.dashboard.refresh();
 		}
-	}, 'fa fa-refresh');
+	}, 'refresh-cw');
+
+	page.add_button(__('Live View'), function () {
+		window.open('/showcase?scenario=live', '_blank');
+	}, 'eye');
 
 	wrapper.dashboard = new RestaurantDashboard(wrapper, page);
 };
@@ -98,7 +102,7 @@ class RestaurantDashboard {
 				<header class="rm-dashboard-brand-header">
 					<div class="rm-brand-left">
 						<div class="rm-brand-logo-frame" title="RestroSphere">
-							<span class="rm-monogram">IB</span>
+							<span class="rm-monogram">RS</span>
 						</div>
 						<div class="rm-brand-meta">
 							<div class="rm-brand-title-row">
@@ -308,7 +312,7 @@ class RestaurantDashboard {
 							</div>
 							<div class="rm-kpi-value" id="kpi-kitchen-orders">0</div>
 							<div class="rm-kpi-footer">
-								<span class="rm-kpi-badge badge-neutral" id="kpi-avg-prep-time">14 mins</span>
+								<span class="rm-kpi-badge badge-neutral" id="kpi-avg-prep-time">--</span>
 								<span>${__("in kitchen queue")}</span>
 							</div>
 						</div>
@@ -985,7 +989,7 @@ class RestaurantDashboard {
 
 		// 6. Pending Kitchen Orders
 		$('#kpi-kitchen-orders').text(kpis.pending_kitchen_orders || 0);
-		$('#kpi-avg-prep-time').text(kpis.avg_prep_time || '14 mins');
+		$('#kpi-avg-prep-time').text(kpis.avg_prep_time ? __('{0} avg prep', [kpis.avg_prep_time]) : __('No prep data yet'));
 
 		// 7. Paid Bills
 		$('#kpi-paid-bills').text(kpis.paid_bills !== undefined ? kpis.paid_bills : 0);

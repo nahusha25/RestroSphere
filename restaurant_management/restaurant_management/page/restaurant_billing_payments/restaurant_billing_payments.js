@@ -15,14 +15,14 @@ frappe.pages['restaurant-billing-payments'].on_page_load = function (wrapper) {
 		if (wrapper.billing_mgmt) {
 			wrapper.billing_mgmt.open_generate_bill_dialog();
 		}
-	}, 'fa fa-plus');
+	}, 'plus');
 
 	// Secondary Action: Refresh
 	page.add_button(__('Refresh'), function () {
 		if (wrapper.billing_mgmt) {
 			wrapper.billing_mgmt.fetch_data();
 		}
-	}, 'fa fa-refresh');
+	}, 'refresh-cw');
 
 	wrapper.billing_mgmt = new BillingPayments(wrapper, page);
 };

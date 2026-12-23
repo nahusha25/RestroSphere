@@ -15,14 +15,14 @@ frappe.pages['restaurant-menu-management'].on_page_load = function (wrapper) {
 		if (wrapper.menu_mgmt) {
 			wrapper.menu_mgmt.open_item_dialog(null);
 		}
-	}, 'fa fa-plus');
+	}, 'plus');
 
 	// Secondary Action: Refresh
 	page.add_button(__('Refresh'), function () {
 		if (wrapper.menu_mgmt) {
 			wrapper.menu_mgmt.refresh_current_view();
 		}
-	}, 'fa fa-refresh');
+	}, 'refresh-cw');
 
 	// Menu Action: Reset Demo Menu
 	page.add_menu_item(__('Reset Demo Menu'), function () {
