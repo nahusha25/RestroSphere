@@ -221,15 +221,6 @@ function SourceBadge({ row }: { row: ReservationRow }) {
   return <Badge tone="zinc">{t(row.source)}</Badge>
 }
 
-// Illustrative micro-trend for the KPI sparklines until a history endpoint
-// lands; the headline value itself is always real.
-const mkTrend = (n: number, up = true) =>
-  Array.from({ length: 8 }, (_, i) => {
-    const b = Math.max(1, Math.abs(n))
-    const t = i / 7
-    return b * (0.78 + (up ? t : 1 - t) * 0.3 + Math.sin(i * 1.6) * 0.05)
-  })
-
 function ReservationList(props: {
   rows: ReservationRow[]
   empty: string
@@ -864,14 +855,14 @@ export default function Today() {
           icon={<LogIn className="size-4" />}
           label={t("Arrivals")}
           value={arrivalsN}
-          spark={mkTrend(arrivalsN)}
+          spark={kpi?.trend?.arrivals}
           to={isRange ? `/in-house?tab=arrivals&date=${fromDate}&until=${toDate}` : "/in-house?tab=arrivals"}
         />
         <StatCard
           icon={<LogOut className="size-4" />}
           label={t("Departures")}
           value={departuresN}
-          spark={mkTrend(departuresN, false)}
+          spark={kpi?.trend?.departures}
           sparkColor="var(--color-amber-600)"
           to={isRange ? `/in-house?tab=departures&date=${fromDate}&until=${toDate}` : "/in-house?tab=departures"}
         />
@@ -879,7 +870,7 @@ export default function Today() {
           icon={<Users className="size-4" />}
           label={t("In-house")}
           value={inhouseN}
-          spark={mkTrend(inhouseN)}
+          spark={kpi?.trend?.in_house}
           to={isRange ? `/in-house?tab=in-house&date=${fromDate}&until=${toDate}` : "/in-house?tab=in-house"}
         />
         <StatCard
@@ -916,7 +907,7 @@ export default function Today() {
                       amount: `${cur()}${inr0(revpar)}`,
                     })))
           }
-          spark={mkTrend(revenue)}
+          spark={kpi?.trend?.revenue}
           to={isRange ? `/dashboard?from_date=${fromDate}&to_date=${toDate}` : "/dashboard"}
         />}
         <StatCard

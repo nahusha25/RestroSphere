@@ -255,7 +255,7 @@ export function CommandPalette() {
   )
 
   // Jobs people ask for by name, and the app (module) each belongs to.
-  const reachable = useMemo(() => new Set(navItems.map((n) => n.item.to).filter(Boolean)), [navItems])
+  const reachable = useMemo(() => new Set(navItems.flatMap((n) => [n.item.to, n.item.href]).filter(Boolean)), [navItems])
   const featureResults = useMemo<Result[]>(() => {
     if (!q.trim()) return []
     return FEATURES.filter((f) => reachable.has(f.to) || f.to === "/")
@@ -270,7 +270,9 @@ export function CommandPalette() {
         icon: Sparkles,
         onSelect: () => {
           setOpen(false)
-          navigate(f.to)
+          // the restaurant is its own app, opened the way its sidebar entries are
+          if (f.to.startsWith("/desk/")) window.open(f.to, "_blank", "noreferrer")
+          else navigate(f.to)
         },
       }))
   }, [q, reachable, navigate, t])

@@ -19,12 +19,16 @@ def _housekeeping_slice(property: str):
 	"""Room-status breakdown + task load for the housekeeping department."""
 	rooms = frappe.get_all(
 		"Room", filters={"property": property},
-		fields=["housekeeping_status", "occupancy_status"])
+		fields=["name", "housekeeping_status"])
 	status = {"Clean": 0, "Dirty": 0, "Inspected": 0, "Out of Order": 0}
+	# occupied = a guest is checked in to it. The flag on the room can be left
+	# behind (night_audit lists those) and must not count as a guest
+	from izensphere_stay_and_dine.api import in_house_rooms
+	in_house = in_house_rooms(property)
 	occupied = 0
 	for r in rooms:
 		status[r.housekeeping_status] = status.get(r.housekeeping_status, 0) + 1
-		if r.occupancy_status == "Occupied":
+		if r.name in in_house:
 			occupied += 1
 	from frappe.utils import now_datetime
 	open_tasks = frappe.get_all(
@@ -70,6 +74,29 @@ def _sellable(property: str) -> int:
 	# out of order rooms are not for sale, as channel_manager._sellable counts
 	return frappe.db.count("Room", {
 		"property": property, "housekeeping_status": ("!=", "Out of Order")})
+
+
+TREND_DAYS = 8
+
+
+def _trend(property: str, date: str, figures: bool) -> dict:
+	"""The last TREND_DAYS days up to date, oldest first, for the small lines
+	under the headline numbers. Revenue only for those who may see money."""
+	from izensphere_stay_and_dine.reports import _day_stats, movement_counts
+	out = {"arrivals": [], "departures": [], "in_house": []}
+	if figures:
+		out["revenue"] = []
+	for i in range(TREND_DAYS - 1, -1, -1):
+		d = str(add_days(date, -i))
+		move = movement_counts(property, d, d)
+		out["arrivals"].append(move["arrivals"])
+		out["departures"].append(move["departures"])
+		out["in_house"].append(frappe.db.count("Reservation", {
+			"property": property, "status": ("in", ["Checked In", "Checked Out"]),
+			"check_in_date": ("<=", d), "check_out_date": (">", d)}))
+		if figures:
+			out["revenue"].append(_day_stats(property, d, 0)["total_revenue"])
+	return out
 
 
 def occupancy_now(property: str, hk: dict) -> dict:
@@ -210,6 +237,7 @@ def property_dashboard(property: str, date: str | None = None,
 			"from_date": start_date,
 			"to_date": end_date,
 			"figures_hidden": True,
+			"trend": _trend(property, date, False),
 			**move,
 			"front_desk": move,
 			"housekeeping": hk,
@@ -230,6 +258,7 @@ def property_dashboard(property: str, date: str | None = None,
 		"from_date": start_date,
 		"to_date": end_date,
 		"total_rooms": flash.get("total_rooms", 0),
+		"trend": _trend(property, date, True),
 		# headline metrics
 		"occupancy_pct": today.get("occupancy_pct", 0),
 		"arrivals": move.get("arrivals", 0),

@@ -974,26 +974,18 @@ def customer_register(full_name: str, email: str, password: str, phone: str = ""
 	user.flags.ignore_password_policy = True
 	user.insert(ignore_permissions=True)
 
-	# Create or link Guest
-	guest_name = frappe.db.get_value("Guest", {"email": email})
-	if not guest_name and phone:
-		guest_name = frappe.db.get_value("Guest", {"phone": phone})
-	if not guest_name:
-		guest = frappe.get_doc({
-			"doctype": "Guest",
-			"first_name": first_name,
-			"last_name": last_name,
-			"full_name": full_name,
-			"email": email,
-			"phone": phone,
-		}).insert(ignore_permissions=True)
-		guest_name = guest.name
-	else:
-		frappe.db.set_value("Guest", guest_name, {
-			"full_name": full_name,
-			"email": email,
-			"phone": phone or frappe.db.get_value("Guest", guest_name, "phone"),
-		})
+	# Always a profile of their own. The email and phone typed here are not
+	# verified, so an existing guest with the same ones is never linked or
+	# changed: that would hand a stranger someone else's bookings.
+	guest = frappe.get_doc({
+		"doctype": "Guest",
+		"first_name": first_name,
+		"last_name": last_name,
+		"full_name": full_name,
+		"email": email,
+		"phone": phone,
+	}).insert(ignore_permissions=True)
+	frappe.db.set_value("Guest", guest.name, "owner", user.name, update_modified=False)
 
 	# If ERPNext Customer exists, ensure Customer record exists
 	if frappe.db.exists("DocType", "Customer"):
@@ -1027,6 +1019,37 @@ def customer_register(full_name: str, email: str, password: str, phone: str = ""
 		"email": email,
 		"phone": phone,
 	}
+
+
+def _online_guest(customer_user: str, guest_name: str, phone: str, email: str) -> str:
+	"""The guest profile an online booking goes on: one this account already
+	has with that phone, else a new one. Someone else's profile is never used
+	just because the typed phone matches, as their name and contact details
+	would show on this account's booking. The exception is a blacklisted
+	phone: that profile is returned, so the booking is refused as usual."""
+	phone = phone.strip()
+	blocked = frappe.db.get_value("Guest", {"phone": phone, "blacklisted": 1})
+	if blocked:
+		return blocked
+	own = frappe.db.sql_list(
+		"""SELECT g.name FROM `tabGuest` g
+		   WHERE g.phone = %(phone)s AND (g.owner = %(user)s OR EXISTS (
+		     SELECT 1 FROM `tabReservation` r
+		     WHERE r.guest = g.name AND r.owner = %(user)s))
+		   ORDER BY g.creation LIMIT 1""",
+		{"phone": phone, "user": customer_user})
+	if own:
+		return own[0]
+	parts = guest_name.strip().split(" ", 1)
+	guest = frappe.get_doc({
+		"doctype": "Guest",
+		"first_name": parts[0],
+		"last_name": parts[1] if len(parts) > 1 else "",
+		"phone": phone,
+		"email": email or None,
+	}).insert(ignore_permissions=True)
+	frappe.db.set_value("Guest", guest.name, "owner", customer_user, update_modified=False)
+	return guest.name
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -1137,6 +1160,9 @@ def book(property: str, room_type: str, check_in_date: str,
 			check_out_date=check_out_date,
 			guest_name=guest_name,
 			phone=phone,
+			guest=_online_guest(
+				customer_user, guest_name, phone,
+				email or frappe.db.get_value("User", customer_user, "email") or ""),
 			adults=adults,
 			# infants are on the booking but free and take no bed
 			children=children + infants,
@@ -1185,7 +1211,7 @@ def book(property: str, room_type: str, check_in_date: str,
 		frappe.db.set_value("Reservation", result["reservation"], "owner", customer_user)
 		user_email = frappe.db.get_value("User", customer_user, "email") or customer_user
 		effective_email = email or user_email
-		if effective_email:
+		if effective_email and not frappe.db.get_value("Guest", result["guest"], "email"):
 			frappe.db.set_value("Guest", result["guest"], "email", effective_email)
 		if frappe.db.exists("DocType", "Customer"):
 			cust_name = frappe.db.get_value("Customer", {"email_id": effective_email})
@@ -1630,8 +1656,10 @@ def get_customer_booking_history(verified_tokens=None, verified_references=None)
 
 	Security & Ownership:
 	- If unauthenticated (Guest), returns login_required status.
-	- If authenticated, queries reservations where owner == frappe.session.user
-	  OR guest is linked to the user's email/phone.
+	- If authenticated, returns only reservations this account made (owner).
+	  A matching email or phone proves nothing: sign-up verifies neither. A
+	  booking made at the desk is found with its reference and phone instead
+	  (lookup_booking).
 	- Never exposes other customers' bookings or trusts client-supplied IDs.
 	"""
 	from frappe.utils import today
@@ -1648,28 +1676,8 @@ def get_customer_booking_history(verified_tokens=None, verified_references=None)
 		}
 
 	user = frappe.session.user
-	user_email = frappe.db.get_value("User", user, "email") or user
-	user_phone = frappe.db.get_value("User", user, "phone") or ""
-
-	guest_ids = set()
-	if user_email:
-		for gid in frappe.db.sql_list("SELECT name FROM `tabGuest` WHERE email = %(email)s", {"email": user_email}):
-			guest_ids.add(gid)
-	if user_phone:
-		for gid in frappe.db.sql_list("SELECT name FROM `tabGuest` WHERE phone = %(phone)s", {"phone": user_phone}):
-			guest_ids.add(gid)
-
-	# Direct reservations created by or owned by this user
-	res_by_owner = set(frappe.db.sql_list("SELECT name FROM `tabReservation` WHERE owner = %(user)s", {"user": user}))
-	# Reservations linked to user's guest profile
-	res_by_guest = set()
-	if guest_ids:
-		res_by_guest = set(frappe.db.sql_list(
-			"SELECT name FROM `tabReservation` WHERE guest IN %(guests)s",
-			{"guests": tuple(guest_ids)}
-		))
-
-	all_res_names = res_by_owner | res_by_guest
+	all_res_names = set(frappe.db.sql_list(
+		"SELECT name FROM `tabReservation` WHERE owner = %(user)s", {"user": user}))
 	if not all_res_names:
 		return {
 			"found": False,

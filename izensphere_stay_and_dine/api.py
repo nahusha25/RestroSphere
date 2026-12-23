@@ -4880,6 +4880,8 @@ def check_out(reservation: str, credit_override_reason: str | None = None,
 	"All Nights" refuses, so unused nights are never billed by accident;
 	under "All Nights" every booked night is billed as before."""
 	doc = frappe.get_doc("Reservation", reservation)
+	from izensphere_stay_and_dine.restaurant_link import assert_no_open_restaurant_orders
+	assert_no_open_restaurant_orders(doc.name)
 	from izensphere_stay_and_dine.checkout import apply_early_departure, early_departure_plan
 	if (early_reason or "").strip():
 		apply_early_departure(doc.name, early_reason, early_fee)
@@ -6563,7 +6565,7 @@ def create_booking(property: str, room_type: str, check_in_date: str,
 			occupied = in_house_rooms(property)
 			free = sorted(free, key=lambda r: r["name"] in occupied)
 		if not free and (source in ("Website", "OTA") or int(assign_room)):
-			from izensphere_stay_and_dine.exceptions import InventoryRefused
+			from izensphere_stay_and_dine.izensphere_stay_and_dine.doctype.reservation.reservation import InventoryRefused
 			frappe.throw(
 				f"No {room_type} rooms are available for the dates {check_in_date} to {check_out_date}.",
 				exc=InventoryRefused,

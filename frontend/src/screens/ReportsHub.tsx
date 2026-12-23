@@ -64,7 +64,7 @@ const SECTIONS: { title: string; items: ReportLink[] }[] = [
     items: [
       { to: "/dashboard", label: "Revenue dashboard", blurb: "Today and month to date by department, or the whole portfolio.", icon: LayoutDashboard, app: "revenue" },
       { to: "/revenue-reports", label: "Revenue reports", blurb: "Pickup, pace, source and segment mix.", icon: TrendingUp, app: "revenue" },
-      { to: "/pos-dashboard", label: "F&B dashboard", blurb: "Outlet sales, covers and top items.", icon: BarChart3, app: "fnb" },
+      { to: "/desk/restaurant-reports", label: "Restaurant reports", blurb: "Restaurant sales, payments and top dishes.", icon: BarChart3, app: "fnb" },
       { to: "/banquet-registers", label: "Banquet registers", blurb: "Functions, quotations, enquiries, receipts and sales.", icon: ScrollText, app: "events" },
     ],
   },
@@ -111,12 +111,10 @@ export default function ReportsHub() {
         <section key={s.title}>
           <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">{t(s.title)}</h2>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {s.items.map((r) => (
-              <Link
-                key={r.to}
-                to={r.to}
-                className="group flex gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-sm transition-colors hover:border-brand-300"
-              >
+            {s.items.map((r) => {
+              const card = "group flex gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-sm transition-colors hover:border-brand-300"
+              const body = (
+                <>
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
                   <r.icon className="size-4" aria-hidden />
                 </span>
@@ -124,8 +122,13 @@ export default function ReportsHub() {
                   <span className="block text-sm font-semibold text-zinc-900 group-hover:text-brand-700">{t(r.label)}</span>
                   <span className="mt-0.5 block text-xs text-zinc-500">{t(r.blurb)}</span>
                 </span>
-              </Link>
-            ))}
+                </>
+              )
+              // restaurant screens live outside this app
+              return r.to.startsWith("/desk/")
+                ? <a key={r.to} href={r.to} target="_blank" rel="noreferrer" className={card}>{body}</a>
+                : <Link key={r.to} to={r.to} className={card}>{body}</Link>
+            })}
           </div>
         </section>
       ))}

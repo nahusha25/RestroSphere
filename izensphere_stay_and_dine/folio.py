@@ -949,15 +949,23 @@ def percent_fee(reservation, pct: float) -> float:
 	             * float(pct) / 100.0, 2)
 
 
-def policy_fee(reservation, basis: str, pct: float | None = None) -> float:
+def policy_fee(reservation, basis: str, pct: float | None = None,
+               amount: float = 0) -> float:
 	"""₹ for a cancellation/no-show fee basis: 'First Night' or
 	'Full Stay' (pre-tax; GST rides on the folio line).
 
 	`pct` defers to percent_fee(), so a caller holding a tiered band can use
 	the one entry point the posting path already calls.
+
+	`amount` is the figure on a no-show policy: the percent for 'Percentage'
+	(blank = the whole stay), the money for 'Fixed Fee'.
 	"""
 	if pct is not None:
 		return percent_fee(reservation, pct)
+	if basis == "Percentage":
+		return percent_fee(reservation, amount or 100)
+	if basis == "Fixed Fee":
+		return float(amount or 0)
 	if basis == "First Night":
 		return float(_nightly_room_rate(reservation,
 		                                reservation.check_in_date))
@@ -968,7 +976,8 @@ def policy_fee(reservation, basis: str, pct: float | None = None) -> float:
 
 def post_policy_fee(reservation, basis: str, label: str,
                     pct: float | None = None,
-                    posting_date: str | None = None) -> float:
+                    posting_date: str | None = None,
+                    amount: float = 0) -> float:
 	"""Open the guest folio and post a policy fee (no-show / late
 	cancellation). Returns the pre-tax amount posted.
 
@@ -977,7 +986,7 @@ def post_policy_fee(reservation, basis: str, label: str,
 	passes the date it is closing; left out (a cancellation at the desk) it
 	is the property's current business date - never the calendar, which
 	runs a day ahead between midnight and the audit."""
-	amount = policy_fee(reservation, basis, pct=pct)
+	amount = policy_fee(reservation, basis, pct=pct, amount=amount)
 	if amount <= 0:
 		return 0.0
 	folio = frappe.get_doc("Folio", open_folio(reservation))
@@ -1233,9 +1242,11 @@ def apply_no_show(res, pol, decision, business_date) -> dict:
 	elif decision.fee == "charge":
 		fee = post_policy_fee(res, pol.charge,
 		                      f"No-show charge ({pol.charge})",
-		                      posting_date=business_date)
+		                      posting_date=business_date,
+		                      amount=pol.get("charge_amount") or 0)
 		ns["fee_amount"] = float(fee or 0)
-		ns["outcome"] = f"No show - {pol.charge.lower()} fee posted"
+		if fee:
+			ns["outcome"] = f"No show - {pol.charge.lower()} fee posted"
 	return ns
 
 

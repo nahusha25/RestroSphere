@@ -255,6 +255,8 @@ export const APPS: AppDef[] = [
         keywords: ["POS", "Dine-in", "Takeaway", "Room service order", "Table billing"] },
       { href: "/desk/restaurant-order-management", label: "Restaurant Orders (RestroSphere)", icon: TrendingUp,
         keywords: ["POS dashboard", "F&B sales", "Covers", "Daily sales"] },
+      { href: "/desk/restaurant-rooms", label: "Room Service", icon: ConciergeBell,
+        keywords: ["Room service", "Order for a room", "Room QR", "In-room dining"] },
       { to: "/outlets", label: "Dining Outlets", icon: Store,
         keywords: ["Outlets", "Restaurants", "Bars", "Cafes", "Dining rooms"] },
     ],

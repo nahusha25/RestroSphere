@@ -5,6 +5,8 @@ from html import escape
 
 import frappe
 from frappe.utils import get_url, strip_html
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import LockError
 
 # The SPA owns its own routing; never cache the boot shell.
 no_cache = 1
@@ -20,6 +22,26 @@ def get_context(context):
 			frappe.local.flags.redirect_location = path.replace("/kamra", "/izensphere-stay-and-dine", 1)
 			raise frappe.Redirect
 	return get_context_for_spa(context)
+
+
+def _csrf_token() -> str:
+	"""The session's CSRF token, the same one for every tab. A new session has
+	none until a page asks: several tabs opening at once each made their own,
+	the last one won, and the others were refused and sent to the login page."""
+	session = frappe.local.session
+	if session.user == "Guest" or session.data.csrf_token:
+		return frappe.sessions.get_csrf_token()
+	sid = frappe.local.session_obj.sid_hash
+	try:
+		with frappe.cache.lock(f"stay_and_dine_csrf:{sid}", timeout=10, blocking_timeout=5):
+			# past the request's own copy: another tab may have just saved one
+			frappe.local.cache.pop(frappe.cache.make_key("session"), None)
+			saved = frappe.cache.hget("session", sid) or {}
+			if saved.get("csrf_token"):
+				session.data.csrf_token = saved["csrf_token"]
+			return frappe.sessions.get_csrf_token()
+	except (LockError, RedisConnectionError):
+		return frappe.sessions.get_csrf_token()
 
 
 def get_context_for_spa(context):
@@ -44,7 +66,7 @@ def get_context_for_spa(context):
 	with open(index_path, encoding="utf-8") as f:  # nosemgrep: frappe-security-file-traversal -- serves the app's own built index.html from a fixed app path, not user input
 		html = f.read()
 
-	csrf = frappe.sessions.get_csrf_token()
+	csrf = _csrf_token()
 	# The socket.io namespace is the site name, which is not the hostname on
 	# a custom domain - without it live updates silently never arrive.
 	site = json.dumps(frappe.local.site).replace("<", "\\u003c")

@@ -282,7 +282,7 @@ def check_arrivals_pending(property: str, bd: str, run_at=None) -> dict:
 		fee = 0.0
 		if o.outcome == "no_show":
 			if o.fee == "charge":
-				fee = flt(policy_fee(res, pol.charge), 2)
+				fee = flt(policy_fee(res, pol.charge, amount=pol.get("charge_amount") or 0), 2)
 				label = f"No show - {pol.charge.lower()} fee"
 			elif o.fee == "waived":
 				label = f"No show - fee waived ({o.reason})"

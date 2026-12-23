@@ -481,6 +481,19 @@ def _checkout_context(reservation: str) -> dict:
 		                 "folio": closed[0]["folio"] if closed else None,
 		                 "message": msg})
 
+	if in_house:
+		from izensphere_stay_and_dine.restaurant_link import open_restaurant_orders
+		restaurant_orders = open_restaurant_orders(res.name)
+		if restaurant_orders is None:
+			notices.append({
+				"code": "restaurant_unknown",
+				"message": _("The restaurant could not be asked about open orders. "
+				             "Check with them before the guest leaves.")})
+		for o in restaurant_orders or []:
+			blockers.append({
+				"code": "restaurant_order_open", "step": "review",
+				"amount": flt(o.get("amount")), "message": o["message"]})
+
 	# --- the money plan: guest side only, through the existing writers ------
 	collect: list[dict] = []
 	refunds: list[dict] = []
