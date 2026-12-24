@@ -4,6 +4,8 @@ A hotel system connected to [RestroSphere](https://github.com/nahusha25/RestroSp
 
 > **Based on Kamra PMS.** This is a modified version of [Kamra PMS](https://github.com/Kamra-PMS/kamra-pms), an open-source hotel system, changed by Nahusha R in 2026. It is not affiliated with or endorsed by the Kamra project.
 
+![The restaurant's Rooms screen, with guests in house and an order still to be billed](https://nahushar.online/assets/projects/hotel-rooms.webp)
+
 ![Hotel bill that includes a room-service order](https://nahushar.online/assets/projects/hotel-folio.webp)
 
 ## What comes from Kamra PMS
@@ -14,10 +16,13 @@ The hotel side: rooms, rates, reservations, front desk, housekeeping, guest bill
 
 - **Room service to the kitchen:** an order from a room appears on RestroSphere's kitchen display.
 - **Food on the hotel bill:** when the order is delivered, it is added to the guest's bill with GST.
+- **Restaurant bills on the room:** a guest who eats at a table can move that bill to their hotel bill.
+- **No unpaid food at check-out:** a guest cannot check out while the restaurant still has open food for them.
+- **Failed charges are kept:** if food cannot be added to the hotel bill, it stays on a list until staff retry it or take payment.
 - **One booking page:** guests can book a room, reserve a table or order in-room dining from one place.
 - **Izensphere name and branding**
 
-The connection code is in the RestroSphere repository, mainly in [`restaurant_store.py`](https://github.com/nahusha25/RestroSphere/blob/version-16/restaurant_management/restaurant_management/services/restaurant_store.py). This app holds the hotel side.
+The connection code is in the RestroSphere repository, mainly in [`hotel_link.py`](https://github.com/nahusha25/RestroSphere/blob/version-16/restaurant_management/restaurant_management/services/hotel_link.py). This app holds the hotel side.
 
 ## A problem worth explaining: charging only once
 
@@ -30,7 +35,16 @@ If a delivery is confirmed twice, the guest must not pay twice. Before adding a 
 
 ## Installation
 
-Follow the steps in the [RestroSphere README](https://github.com/nahusha25/RestroSphere#installation), which installs both apps. The hotel app also needs the Frappe `payments` app.
+1. Install RestroSphere by following [its README](https://github.com/nahusha25/RestroSphere#install).
+2. Install the Frappe `payments` app, then this one:
+
+```bash
+cd $PATH_TO_YOUR_BENCH
+bench get-app payments --branch version-16
+bench get-app https://github.com/nahusha25/RestroSphere.git --branch hotel-version-16
+bench --site <your-site> install-app payments
+bench --site <your-site> install-app izensphere_stay_and_dine
+```
 
 ## Licence and credit
 
