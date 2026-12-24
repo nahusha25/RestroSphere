@@ -1,6 +1,6 @@
-# Izensphere Stay and Dine — Data & Database Exports
+# Stay and Dine — Data & Database Exports
 
-This directory contains the complete operational data, database backups, fixtures, and media assets for **Izensphere Stay and Dine**.
+This directory contains the complete operational data, database backups, fixtures, and media assets for **Stay and Dine**.
 
 ---
 
@@ -10,7 +10,7 @@ This directory contains the complete operational data, database backups, fixture
 data/
 ├── database/
 │   ├── demo_site_database.sql.gz    # Complete site MariaDB backup (all tables & schemas)
-│   ├── kamra_app_tables.sql         # Standalone SQL dump of all 119 Izensphere/Kamra tables
+│   ├── kamra_app_tables.sql         # Standalone SQL dump of all 119 Stay and Dine/Kamra tables
 │   └── kamra_app_tables.sql.gz      # Compressed SQL dump of all Kamra tables
 ├── fixtures/                        # Clean JSON fixtures for core operational records
 │   ├── property.json                # Properties (Stay and Dine, Beach Homestay, etc.)
@@ -50,7 +50,7 @@ bench --site <your-site-name> clear-cache
 ```
 
 ### Option 2: Restore Kamra Tables into an Existing Site
-If you already have a running Frappe/ERPNext site and just want the Izensphere Stay and Dine tables:
+If you already have a running Frappe/ERPNext site and just want the Stay and Dine tables:
 
 ```bash
 bench --site <your-site-name> mariadb < data/database/kamra_app_tables.sql

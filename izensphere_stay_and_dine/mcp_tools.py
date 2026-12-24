@@ -2025,7 +2025,7 @@ TOOLS: tuple[ToolSpec, ...] = (
 BY_NAME: dict[str, ToolSpec] = {t.name: t for t in TOOLS}
 TOOL_COUNT = len(TOOLS)
 INSTRUCTIONS = (
-	"You are operating through Izensphere Stay and Dine. Money and "
+	"You are operating through Stay and Dine. Money and "
 	"availability are computed by the PMS, never estimate them "
 	"yourself - always quote before booking. Confirm irreversible "
 	"actions (checkout, cancelling a stay, closing a folio) with the "

@@ -1,13 +1,13 @@
 [
   {
-    "name": "Izensphere Palace & Resort-Poolside Bar",
+    "name": "Palace & Resort-Poolside Bar",
     "owner": "Administrator",
     "creation": "2026-11-03 11:25:20.800424",
     "modified": "2026-11-03 11:25:20.800424",
     "modified_by": "Administrator",
     "docstatus": 0,
     "idx": 0,
-    "property": "Izensphere Palace & Resort",
+    "property": "Palace & Resort",
     "outlet_name": "Poolside Bar",
     "outlet_type": "Bar",
     "gst_rate": 18.0,
@@ -18,14 +18,14 @@
     "waiters": []
   },
   {
-    "name": "Izensphere Palace & Resort-The Terrace Restaurant",
+    "name": "Palace & Resort-The Terrace Restaurant",
     "owner": "Administrator",
     "creation": "2026-11-03 11:25:20.718569",
     "modified": "2026-11-03 11:25:20.718569",
     "modified_by": "Administrator",
     "docstatus": 0,
     "idx": 0,
-    "property": "Izensphere Palace & Resort",
+    "property": "Palace & Resort",
     "outlet_name": "The Terrace Restaurant",
     "outlet_type": "Restaurant",
     "gst_rate": 5.0,
@@ -85,14 +85,14 @@
     ]
   },
   {
-    "name": "Izensphere Dine-City Branch",
+    "name": "Stay and Dine-City Branch",
     "owner": "Administrator",
     "creation": "2026-11-03 11:06:49.918477",
     "modified": "2026-11-03 11:06:49.918477",
     "modified_by": "Administrator",
     "docstatus": 0,
     "idx": 0,
-    "property": "Izensphere Stay and Dine",
+    "property": "Stay and Dine",
     "outlet_name": "City Branch",
     "outlet_type": "Restaurant",
     "gst_rate": 5.0,
@@ -111,7 +111,7 @@
         "idx": 1,
         "waiter_name": "Amit Patel",
         "active": 1,
-        "parent": "Izensphere Dine-City Branch",
+        "parent": "Stay and Dine-City Branch",
         "parentfield": "waiters",
         "parenttype": "POS Outlet",
         "doctype": "POS Outlet Waiter"
@@ -126,7 +126,7 @@
         "idx": 2,
         "waiter_name": "Ramesh Kumar",
         "active": 1,
-        "parent": "Izensphere Dine-City Branch",
+        "parent": "Stay and Dine-City Branch",
         "parentfield": "waiters",
         "parenttype": "POS Outlet",
         "doctype": "POS Outlet Waiter"
@@ -228,14 +228,14 @@
     ]
   },
   {
-    "name": "Izensphere Dine-Main Branch",
+    "name": "Stay and Dine-Main Branch",
     "owner": "Administrator",
     "creation": "2026-11-03 11:06:49.893305",
     "modified": "2026-11-03 11:06:49.893305",
     "modified_by": "Administrator",
     "docstatus": 0,
     "idx": 0,
-    "property": "Izensphere Stay and Dine",
+    "property": "Stay and Dine",
     "outlet_name": "Main Branch",
     "outlet_type": "Restaurant",
     "gst_rate": 5.0,
@@ -254,7 +254,7 @@
         "idx": 1,
         "waiter_name": "Amit Patel",
         "active": 1,
-        "parent": "Izensphere Dine-Main Branch",
+        "parent": "Stay and Dine-Main Branch",
         "parentfield": "waiters",
         "parenttype": "POS Outlet",
         "doctype": "POS Outlet Waiter"
@@ -269,7 +269,7 @@
         "idx": 2,
         "waiter_name": "Ramesh Kumar",
         "active": 1,
-        "parent": "Izensphere Dine-Main Branch",
+        "parent": "Stay and Dine-Main Branch",
         "parentfield": "waiters",
         "parenttype": "POS Outlet",
         "doctype": "POS Outlet Waiter"
@@ -284,7 +284,7 @@
         "idx": 3,
         "waiter_name": "Suresh Nair",
         "active": 1,
-        "parent": "Izensphere Dine-Main Branch",
+        "parent": "Stay and Dine-Main Branch",
         "parentfield": "waiters",
         "parenttype": "POS Outlet",
         "doctype": "POS Outlet Waiter"
@@ -299,7 +299,7 @@
         "idx": 4,
         "waiter_name": "Rahul Singh",
         "active": 1,
-        "parent": "Izensphere Dine-Main Branch",
+        "parent": "Stay and Dine-Main Branch",
         "parentfield": "waiters",
         "parenttype": "POS Outlet",
         "doctype": "POS Outlet Waiter"
@@ -314,7 +314,7 @@
         "idx": 5,
         "waiter_name": "Pooja Sen",
         "active": 1,
-        "parent": "Izensphere Dine-Main Branch",
+        "parent": "Stay and Dine-Main Branch",
         "parentfield": "waiters",
         "parenttype": "POS Outlet",
         "doctype": "POS Outlet Waiter"

@@ -62,7 +62,7 @@ def _fetch_github_latest() -> dict:
 		"name": f"v{KAMRA_VERSION} (Latest)",
 		"url": None,
 		"published_at": None,
-		"body_preview": "Izensphere Stay and Dine current release.",
+		"body_preview": "Stay and Dine current release.",
 	}
 
 
@@ -196,21 +196,21 @@ def _version_check(latest: dict) -> dict:
 		"version",
 		"Version",
 		"passed",
-		f"Installed {installed} — running the current Izensphere Stay and Dine release.",
+		f"Installed {installed} — running the current Stay and Dine release.",
 	)
 
 
 def _upgrade_payload() -> dict:
 	return {
-		"docs": "/izensphere-stay-and-dine",
+		"docs": "/stay-and-dine",
 		"releases": "",
-		"docker_latest": "izensphere/stayanddine:latest",
-		"docker_nightly": "izensphere/stayanddine:nightly",
+		"docker_latest": "",
+		"docker_nightly": "",
 		"bench": (
 			"cd /apps/frappe-bench && bench build --app izensphere_stay_and_dine && bench --site <site> migrate"
 		),
 		"note": (
-			"Izensphere Stay and Dine is running as an independent custom Frappe application. "
+			"Stay and Dine is running as an independent custom Frappe application. "
 			"Customizations and updates are maintained and deployed locally via bench."
 		),
 	}

@@ -124,7 +124,7 @@ export default function SystemHealth() {
             {t("System Health")}
           </h1>
           <p className="mt-0.5 text-sm text-zinc-500">
-            {t("Check the status of this RestroSphere site and whether a newer open-source release is available.")}
+            {t("Check the status of this Stay and Dine site and whether a newer open-source release is available.")}
           </p>
         </div>
         <Button
@@ -160,7 +160,7 @@ export default function SystemHealth() {
                   {t("Installed")}
                 </p>
                 <p className="mt-0.5 font-mono text-sm font-semibold">
-                  RestroSphere {data.installed.kamra}
+                  Stay and Dine {data.installed.kamra}
                 </p>
                 <p className="text-xs text-zinc-500">
                   Frappe {data.installed.frappe ?? "-"}

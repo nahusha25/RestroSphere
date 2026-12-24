@@ -10,7 +10,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/beach-gfnb.webp",
     "caption": "Twin beds",
-    "parent": "Izensphere Beach Homestay-GFNB",
+    "parent": "Beach Homestay-GFNB",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -26,7 +26,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/beach-gfna.webp",
     "caption": "Bedroom",
-    "parent": "Izensphere Beach Homestay-GFNA",
+    "parent": "Beach Homestay-GFNA",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -42,7 +42,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/beach-uf2r.webp",
     "caption": "Lounge",
-    "parent": "Izensphere Beach Homestay-UF2R",
+    "parent": "Beach Homestay-UF2R",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -58,7 +58,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/beach-tfac.webp",
     "caption": "Top floor",
-    "parent": "Izensphere Beach Homestay-TFAC",
+    "parent": "Beach Homestay-TFAC",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -74,7 +74,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/villa-house-2.webp",
     "caption": "Pool terrace",
-    "parent": "Izensphere Lakeside Villa-VILLA",
+    "parent": "Lakeside Villa-VILLA",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -90,7 +90,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/villa-house-3.webp",
     "caption": "Living room",
-    "parent": "Izensphere Lakeside Villa-VILLA",
+    "parent": "Lakeside Villa-VILLA",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -106,7 +106,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/villa-house-1.webp",
     "caption": "The villa",
-    "parent": "Izensphere Lakeside Villa-VILLA",
+    "parent": "Lakeside Villa-VILLA",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -122,7 +122,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/villa-room-1.webp",
     "caption": "Bedroom",
-    "parent": "Izensphere Lakeside Villa-STD",
+    "parent": "Lakeside Villa-STD",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -138,7 +138,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-ste-1.webp",
     "caption": "Suite lounge",
-    "parent": "Izensphere Palace & Resort-STE",
+    "parent": "Palace & Resort-STE",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -154,7 +154,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-ste-3.webp",
     "caption": "Bedroom",
-    "parent": "Izensphere Palace & Resort-STE",
+    "parent": "Palace & Resort-STE",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -170,7 +170,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-ste-2.webp",
     "caption": "Lake-facing bedroom",
-    "parent": "Izensphere Palace & Resort-STE",
+    "parent": "Palace & Resort-STE",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -186,7 +186,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-dlx-1.webp",
     "caption": "Deluxe bedroom",
-    "parent": "Izensphere Palace & Resort-DLX",
+    "parent": "Palace & Resort-DLX",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -202,7 +202,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-dlx-2.webp",
     "caption": "Morning light",
-    "parent": "Izensphere Palace & Resort-DLX",
+    "parent": "Palace & Resort-DLX",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -218,7 +218,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-std-2.webp",
     "caption": "Work corner",
-    "parent": "Izensphere Palace & Resort-STD",
+    "parent": "Palace & Resort-STD",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -234,7 +234,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-std-1.webp",
     "caption": "Queen bed",
-    "parent": "Izensphere Palace & Resort-STD",
+    "parent": "Palace & Resort-STD",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -247,7 +247,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-std-1.webp",
     "caption": "Queen Bed & City View",
-    "parent": "Izensphere Stay and Dine-STD",
+    "parent": "Stay and Dine-STD",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -260,7 +260,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-std-2.webp",
     "caption": "Ergonomic Work Desk & Tea Station",
-    "parent": "Izensphere Stay and Dine-STD",
+    "parent": "Stay and Dine-STD",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -273,7 +273,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/beach-gfnb.webp",
     "caption": "Twin Bed Configuration",
-    "parent": "Izensphere Stay and Dine-STD",
+    "parent": "Stay and Dine-STD",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -286,7 +286,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-dlx-1.webp",
     "caption": "King Bed & Garden Balcony",
-    "parent": "Izensphere Stay and Dine-DLX",
+    "parent": "Stay and Dine-DLX",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -299,7 +299,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-dlx-2.webp",
     "caption": "Morning Sunlit Lounge",
-    "parent": "Izensphere Stay and Dine-DLX",
+    "parent": "Stay and Dine-DLX",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -312,7 +312,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/beach-gfna.webp",
     "caption": "Luxury Ensuite Bathroom",
-    "parent": "Izensphere Stay and Dine-DLX",
+    "parent": "Stay and Dine-DLX",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -325,7 +325,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-ste-1.webp",
     "caption": "Executive Living Lounge & Plush Sofa",
-    "parent": "Izensphere Stay and Dine-STE",
+    "parent": "Stay and Dine-STE",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -338,7 +338,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-ste-2.webp",
     "caption": "Master Bedroom with Panoramic Views",
-    "parent": "Izensphere Stay and Dine-STE",
+    "parent": "Stay and Dine-STE",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -351,7 +351,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-ste-3.webp",
     "caption": "Spacious Dressing Area & Workstation",
-    "parent": "Izensphere Stay and Dine-STE",
+    "parent": "Stay and Dine-STE",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -364,7 +364,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/villa-room-1.webp",
     "caption": "Royal Canopy King Bed & Heritage Decor",
-    "parent": "Izensphere Stay and Dine-EXEC",
+    "parent": "Stay and Dine-EXEC",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -377,7 +377,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/beach-uf2r.webp",
     "caption": "Private Dining & Presidential Parlor",
-    "parent": "Izensphere Stay and Dine-EXEC",
+    "parent": "Stay and Dine-EXEC",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -390,7 +390,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-view.webp",
     "caption": "Private Terrace & Skyline Panorama",
-    "parent": "Izensphere Stay and Dine-EXEC",
+    "parent": "Stay and Dine-EXEC",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"
@@ -403,7 +403,7 @@
     "media_type": "Image",
     "url": "/assets/kamra/demo/palace-terrace.webp",
     "caption": "Evening Sunset Verandah",
-    "parent": "Izensphere Stay and Dine-EXEC",
+    "parent": "Stay and Dine-EXEC",
     "parentfield": "media",
     "parenttype": "Room Type",
     "doctype": "Room Type Media"

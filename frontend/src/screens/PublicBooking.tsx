@@ -1772,7 +1772,7 @@ export default function PublicBooking() {
             <div className="mt-12 flex flex-col items-center gap-3">
               <LanguageSwitcher className="md:hidden" />
               <p className="text-center text-xs text-zinc-400">
-                {t("Powered by RestroSphere · A World of Flavours")}
+                {t("Powered by Stay and Dine · A World of Flavours")}
               </p>
             </div>
           </div>

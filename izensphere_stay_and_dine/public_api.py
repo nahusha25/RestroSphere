@@ -275,7 +275,7 @@ def site_info():
 	from izensphere_stay_and_dine import __version__
 	return {
 		"demo_mode": frappe.db.get_default("kamra_demo_mode") == "1",
-		"app": "Izensphere Stay and Dine",
+		"app": "Stay and Dine",
 		"version": __version__,
 		# `bench --site <site> set-config kamra_channel nightly` labels a
 		# channel build so it isn't mistaken for the last stable release;

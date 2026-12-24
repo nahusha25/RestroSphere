@@ -5,8 +5,8 @@ import random
 def seed():
     frappe.set_user("Administrator")
     current_date = today()
-    prop_name = "Izensphere Stay and Dine"
-    outlet_name = "Izensphere Dine-Main Branch"
+    prop_name = "Stay and Dine"
+    outlet_name = "Stay and Dine-Main Branch"
     
     print(f"--- Seeding Fresh Data for {prop_name} on {current_date} ---")
 
@@ -21,7 +21,7 @@ def seed():
     frappe.db.sql("DELETE FROM `tabReservation Night Rate` WHERE parent IN (SELECT name FROM `tabReservation` WHERE property = %s)", prop_name)
     frappe.db.sql("DELETE FROM `tabReservation` WHERE property = %s", prop_name)
     
-    # Reset rooms for Izensphere Stay and Dine to Vacant & Clean
+    # Reset rooms for Stay and Dine to Vacant & Clean
     frappe.db.sql("""
         UPDATE `tabRoom`
         SET occupancy_status = 'Vacant', housekeeping_status = 'Clean'
@@ -77,8 +77,8 @@ def seed():
         "guest": guests["Rahul Sharma"],
         "guest_name": "Rahul Sharma",
         "phone": "+91 98101 23456",
-        "room_type": "Izensphere Dine-STD",
-        "room": "Izensphere Dine-101",
+        "room_type": "Stay and Dine-STD",
+        "room": "Stay and Dine-101",
         "check_in_date": add_days(current_date, -1),
         "check_out_date": add_days(current_date, 2),
         "adults": 2,
@@ -112,7 +112,7 @@ def seed():
     f1.save(ignore_permissions=True)
     
     # Set Room 101 Occupied
-    frappe.db.set_value("Room", "Izensphere Dine-101", {
+    frappe.db.set_value("Room", "Stay and Dine-101", {
         "occupancy_status": "Occupied",
         "housekeeping_status": "Clean"
     })
@@ -125,8 +125,8 @@ def seed():
         "guest": guests["Ananya Verma"],
         "guest_name": "Ananya Verma",
         "phone": "+91 98202 34567",
-        "room_type": "Izensphere Dine-DLX",
-        "room": "Izensphere Dine-201",
+        "room_type": "Stay and Dine-DLX",
+        "room": "Stay and Dine-201",
         "check_in_date": add_days(current_date, -2),
         "check_out_date": add_days(current_date, 1),
         "adults": 2,
@@ -155,7 +155,7 @@ def seed():
     _recalculate(f2)
     f2.save(ignore_permissions=True)
     
-    frappe.db.set_value("Room", "Izensphere Dine-201", {
+    frappe.db.set_value("Room", "Stay and Dine-201", {
         "occupancy_status": "Occupied",
         "housekeeping_status": "Clean"
     })
@@ -168,8 +168,8 @@ def seed():
         "guest": guests["Vikram Malhotra"],
         "guest_name": "Vikram Malhotra",
         "phone": "+91 98303 45678",
-        "room_type": "Izensphere Dine-STD",
-        "room": "Izensphere Dine-103",
+        "room_type": "Stay and Dine-STD",
+        "room": "Stay and Dine-103",
         "check_in_date": add_days(current_date, -2),
         "check_out_date": current_date,
         "adults": 1,
@@ -198,7 +198,7 @@ def seed():
     _recalculate(f3)
     f3.save(ignore_permissions=True)
     
-    frappe.db.set_value("Room", "Izensphere Dine-103", {
+    frappe.db.set_value("Room", "Stay and Dine-103", {
         "occupancy_status": "Occupied",
         "housekeeping_status": "Clean"
     })
@@ -211,8 +211,8 @@ def seed():
         "guest": guests["Sneha Patel"],
         "guest_name": "Sneha Patel",
         "phone": "+91 98404 56789",
-        "room_type": "Izensphere Dine-STD",
-        "room": "Izensphere Dine-102",
+        "room_type": "Stay and Dine-STD",
+        "room": "Stay and Dine-102",
         "check_in_date": current_date,
         "check_out_date": add_days(current_date, 2),
         "adults": 2,
@@ -232,8 +232,8 @@ def seed():
         "guest": guests["Rajesh Iyer"],
         "guest_name": "Rajesh Iyer",
         "phone": "+91 98505 67890",
-        "room_type": "Izensphere Dine-DLX",
-        "room": "Izensphere Dine-202",
+        "room_type": "Stay and Dine-DLX",
+        "room": "Stay and Dine-202",
         "check_in_date": current_date,
         "check_out_date": add_days(current_date, 1),
         "adults": 2,
@@ -244,7 +244,7 @@ def seed():
         "amount_before_tax": 4200.0,
         "amount_after_tax": 4410.0,
     }).insert(ignore_permissions=True)
-    frappe.db.set_value("Room", "Izensphere Dine-202", {
+    frappe.db.set_value("Room", "Stay and Dine-202", {
         "occupancy_status": "Vacant",
         "housekeeping_status": "Inspected"
     })
@@ -257,8 +257,8 @@ def seed():
         "guest": guests["Pooja Nair"],
         "guest_name": "Pooja Nair",
         "phone": "+91 98606 78901",
-        "room_type": "Izensphere Dine-STE",
-        "room": "Izensphere Dine-301",
+        "room_type": "Stay and Dine-STE",
+        "room": "Stay and Dine-301",
         "check_in_date": add_days(current_date, 3),
         "check_out_date": add_days(current_date, 6),
         "adults": 2,
@@ -272,13 +272,13 @@ def seed():
     print(f"Created Future Res 6: {r6.name} for Room 301")
 
     # 4. Set additional realistic Room statuses
-    frappe.db.set_value("Room", "Izensphere Dine-104", {"occupancy_status": "Vacant", "housekeeping_status": "Dirty"})
-    frappe.db.set_value("Room", "Izensphere Dine-105", {"occupancy_status": "Vacant", "housekeeping_status": "Cleaning in Progress"})
+    frappe.db.set_value("Room", "Stay and Dine-104", {"occupancy_status": "Vacant", "housekeeping_status": "Dirty"})
+    frappe.db.set_value("Room", "Stay and Dine-105", {"occupancy_status": "Vacant", "housekeeping_status": "Cleaning in Progress"})
 
     # 5. Housekeeping Tasks
     hk_tasks = [
         {
-            "room": "Izensphere Dine-103",
+            "room": "Stay and Dine-103",
             "task_type": "Checkout Clean",
             "priority": "High",
             "status": "In Progress",
@@ -287,7 +287,7 @@ def seed():
             "notes": "Guest departs today at 11:00 AM"
         },
         {
-            "room": "Izensphere Dine-104",
+            "room": "Stay and Dine-104",
             "task_type": "Stayover Clean",
             "priority": "Medium",
             "status": "Pending",
@@ -296,7 +296,7 @@ def seed():
             "notes": "Linen change & bathroom replenishment requested"
         },
         {
-            "room": "Izensphere Dine-105",
+            "room": "Stay and Dine-105",
             "task_type": "Deep Clean",
             "priority": "High",
             "status": "Pending",
@@ -392,7 +392,7 @@ def seed():
         "outlet": outlet_name,
         "status": "Delivered",
         "order_type": "Room Service",
-        "room": "Izensphere Dine-101",
+        "room": "Stay and Dine-101",
         "reservation": r1.name,
         "source": "Phone",
         "captain": "admin@stayanddine.local",

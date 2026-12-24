@@ -16,7 +16,7 @@ import { useAuth } from "../lib/auth"
 
 
 // izensphere_stay_and_dine.booking_requests.booking_requests: Front Desk, plus the admins
-const INBOX_ROLES = ["Front Desk", "Hotel Admin", "System Manager", "Administrator", "Izensphere AI"]
+const INBOX_ROLES = ["Front Desk", "Hotel Admin", "System Manager", "Administrator", "Stay and Dine AI"]
 
 type BookingRequest = {
   name: string

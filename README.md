@@ -1,4 +1,4 @@
-# Izensphere Stay & Dine
+# Stay & Dine
 
 A hotel system connected to [RestroSphere](https://github.com/nahusha25/RestroSphere), my restaurant platform. A guest can order food to the room and pay for it at checkout.
 
@@ -20,7 +20,7 @@ The hotel side: rooms, rates, reservations, front desk, housekeeping, guest bill
 - **No unpaid food at check-out:** a guest cannot check out while the restaurant still has open food for them.
 - **Failed charges are kept:** if food cannot be added to the hotel bill, it stays on a list until staff retry it or take payment.
 - **One booking page:** guests can book a room, reserve a table or order in-room dining from one place.
-- **Izensphere name and branding**
+- **Stay & Dine name and branding**
 
 The connection code is in the RestroSphere repository, mainly in [`hotel_link.py`](https://github.com/nahusha25/RestroSphere/blob/version-16/restaurant_management/restaurant_management/services/hotel_link.py). This app holds the hotel side.
 

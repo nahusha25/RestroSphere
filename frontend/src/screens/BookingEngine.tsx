@@ -773,7 +773,7 @@ export default function BookingEngine() {
                     <span className="mb-1 block text-sm font-medium text-zinc-600">{translate("Meta Title")}</span>
                     <input
                       className={inputCls}
-                      placeholder={translate("RestroSphere | Fine Dining & Luxury Suites")}
+                      placeholder={translate("Stay and Dine | Fine Dining & Luxury Suites")}
                       value={doc.meta_title ?? ""}
                       onChange={(e) => updateField("meta_title", e.target.value)}
                     />
@@ -784,7 +784,7 @@ export default function BookingEngine() {
                     <textarea
                       rows={3}
                       className={inputCls}
-                      placeholder={translate("Book directly for best rates at RestroSphere. Enjoy fine dining, luxury amenities, and five-star hospitality.")}
+                      placeholder={translate("Book directly for best rates at Stay and Dine. Enjoy fine dining, luxury amenities, and five-star hospitality.")}
                       value={doc.meta_description ?? ""}
                       onChange={(e) => updateField("meta_description", e.target.value)}
                     />
@@ -816,7 +816,7 @@ export default function BookingEngine() {
                       <span className="mb-1 block text-sm font-medium text-zinc-600">{translate("Page Slug Prefix")}</span>
                       <input
                         className={inputCls}
-                        placeholder={translate("e.g. izensphere-stay-and-dine")}
+                        placeholder={translate("e.g. stay-and-dine")}
                         value={doc.page_slug ?? ""}
                         onChange={(e) => updateField("page_slug", e.target.value)}
                       />

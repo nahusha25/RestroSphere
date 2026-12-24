@@ -79,7 +79,7 @@ export interface ShellContext {
 // mirrors @require_roles on izensphere_stay_and_dine.api.create_booking / walk_in (admins always pass)
 const BOOKING_ROLES = [
   "Front Desk",
-  "Izensphere AI",
+  "Stay and Dine AI",
   "Hotel Admin",
   "System Manager",
   "Administrator",
@@ -221,16 +221,16 @@ export default function AppShell() {
   const [property, setProperty] = useState(getCurrentProperty())
   const [demoMode, setDemoMode] = useState(false)
   const [build, setBuild] = useState<string | null>(null)
-  // co-branding: the hotel's name and logo on top, RestroSphere kept beneath
+  // co-branding: the hotel's name and logo on top, Stay and Dine kept beneath
   const [brand, setBrand] = useState<{ name: string | null; logo: string | null }>({ name: null, logo: null })
 
   useEffect(() => {
     getSiteInfo().then((info) => {
       setBuild(versionLabel(info))
-      setBrand({ name: info.brand_name ?? "RestroSphere", logo: info.brand_logo ?? asset("izensphere-stay-and-dine-logo.svg") })
+      setBrand({ name: info.brand_name ?? "Stay and Dine", logo: info.brand_logo ?? asset("izensphere-stay-and-dine-logo.svg") })
       document.title = info.brand_name
         ? `${info.brand_name} · A World of Flavours`
-        : "RestroSphere · A World of Flavours"
+        : "Stay and Dine · A World of Flavours"
     })
   }, [])
 
@@ -397,7 +397,7 @@ export default function AppShell() {
       <NotificationHost />
       {demoMode && !kiosk && (
         <div className="bg-amber-500 px-4 py-1.5 text-center text-xs font-medium text-amber-950">
-          {t("RestroSphere Demo Environment · A World of Flavours")}
+          {t("Stay and Dine Demo Environment · A World of Flavours")}
         </div>
       )}
       {!kiosk && !demoMode && <UpdateNag />}
@@ -411,10 +411,10 @@ export default function AppShell() {
           aria-label={t("Home")}
           className="mb-4 flex items-center gap-2.5 rounded-lg px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
         >
-          <img src={brand.logo || asset("izensphere-stay-and-dine-mark.svg")} alt="RestroSphere" className="size-8 object-contain" aria-hidden />
+          <img src={brand.logo || asset("izensphere-stay-and-dine-mark.svg")} alt="Stay and Dine" className="size-8 object-contain" aria-hidden />
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-sm font-bold text-[#142B49]">
-              {brand.name && brand.name !== "POS Restaurant" ? brand.name : "RestroSphere"}
+              {brand.name && brand.name !== "POS Restaurant" ? brand.name : "Stay and Dine"}
             </span>
             <span className="block text-[9px] font-bold tracking-[0.2em] text-[#C49A45] uppercase">
               A World of Flavours
@@ -486,9 +486,9 @@ export default function AppShell() {
         {build ? (
           <p
             className="px-2.5 pt-2 text-[11px] text-zinc-400"
-            title={t("The RestroSphere version this site is running")}
+            title={t("The Stay and Dine version this site is running")}
           >
-            RestroSphere v{build}
+            Stay and Dine v{build}
           </p>
         ) : null}
       </aside>

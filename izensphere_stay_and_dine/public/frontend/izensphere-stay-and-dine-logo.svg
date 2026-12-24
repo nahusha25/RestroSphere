@@ -37,12 +37,12 @@
 
   <!-- Text: Brand Name & Tagline -->
   <g transform="translate(112, 0)">
-    <!-- Main Title: IZENSPHERE STAY AND DINE -->
+    <!-- Main Title: STAY AND DINE -->
     <text x="0" y="52" font-family="'Cinzel', 'Playfair Display', 'Trajan Pro', 'Georgia', serif" font-size="28" font-weight="800" fill="#142B49" letter-spacing="1.5">
-      IZENSPHERE
+      STAY
     </text>
-    <text x="206" y="52" font-family="'Cinzel', 'Playfair Display', 'Trajan Pro', 'Georgia', serif" font-size="28" font-weight="500" fill="#C49A45" letter-spacing="1.8">
-      STAY AND DINE
+    <text x="92" y="52" font-family="'Cinzel', 'Playfair Display', 'Trajan Pro', 'Georgia', serif" font-size="28" font-weight="500" fill="#C49A45" letter-spacing="1.8">
+      &amp; DINE
     </text>
 
     <!-- Tagline: A WORLD OF FLAVOURS with diamond dividers -->

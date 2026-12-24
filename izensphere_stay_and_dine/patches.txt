@@ -36,3 +36,4 @@ izensphere_stay_and_dine.patches.v45.fix_folio_payment_currency
 izensphere_stay_and_dine.patches.v46.ledger_custom_perms_readonly
 izensphere_stay_and_dine.patches.v46.backfill_pos_order_business_date
 izensphere_stay_and_dine.patches.v46.backfill_property_short_code
+izensphere_stay_and_dine.patches.v47.rename_to_stay_and_dine

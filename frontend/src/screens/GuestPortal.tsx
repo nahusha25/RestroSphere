@@ -357,7 +357,7 @@ export default function GuestPortal() {
             </div>
             <div>
               <h1 className="text-lg font-bold text-zinc-900 tracking-tight">
-                Izensphere Stay &amp; Dine
+                Stay &amp; Dine
               </h1>
               <p className="text-xs text-zinc-500">
                 {guestName ? t("Welcome back, {name}", { name: guestName }) : t("My Bookings & Stay History")}

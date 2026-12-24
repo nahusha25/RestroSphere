@@ -101,7 +101,7 @@ def ensure_agent_identity():
 		user = frappe.get_doc({
 			"doctype": "User",
 			"email": AGENT_EMAIL,
-			"first_name": "Izensphere",
+			"first_name": "Stay and Dine",
 			"last_name": "Agent",
 			"enabled": 1,
 			"user_type": "System User",
@@ -127,15 +127,15 @@ def ensure_agent_identity():
 
 def set_site_home_and_favicon():
 	"""A fresh site shows Frappe's favicon and Desk until Website Settings
-	carries ours. Point home at /izensphere-stay-and-dine.
+	carries ours. Point home at /stay-and-dine.
 	Never overrides a hotelier's custom favicon or home page."""
 	ws = frappe.get_doc("Website Settings")
 	changed = False
 	if not ws.favicon:
 		ws.favicon = "/assets/izensphere_stay_and_dine/izensphere-dine-favicon.svg"
 		changed = True
-	if (ws.home_page or "").strip() in ("", "login", "me", "index", "kamra"):
-		ws.home_page = "izensphere-stay-and-dine"
+	if (ws.home_page or "").strip() in ("", "login", "me", "index", "kamra", "izensphere-stay-and-dine"):
+		ws.home_page = "stay-and-dine"
 		changed = True
 	if changed:
 		ws.flags.ignore_mandatory = True

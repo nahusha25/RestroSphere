@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react"
 
-// Minimal, dependency-free markdown for Izensphere AI's replies - bold, italic,
+// Minimal, dependency-free markdown for Stay and Dine AI's replies - bold, italic,
 // inline code, links, and bullet/numbered lists. Renders to React elements
 // (no HTML injection), so it's XSS-safe by construction.
 

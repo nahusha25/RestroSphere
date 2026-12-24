@@ -12,7 +12,7 @@ import DateFilterBar from "../components/DateFilterBar"
 const VOID_REPORT_ROLES = ["Finance", "Hotel Admin", "System Manager", "Administrator"]
 const EDIT_ROLES = ["Finance", "Hotel Admin", "System Manager", "Administrator"]
 // izensphere_stay_and_dine.reports.manager_flash: the hotel's figures, not the front desk's
-const FLASH_ROLES = ["Finance", "Revenue Manager", "Night Auditor", "Izensphere AI", "Hotel Admin",
+const FLASH_ROLES = ["Finance", "Revenue Manager", "Night Auditor", "Stay and Dine AI", "Hotel Admin",
   "System Manager", "Administrator"]
 
 type Tab = "saved" | "builder" | "packs" | "flash"
@@ -549,7 +549,7 @@ export default function Reports({ initialTab = "saved" }: { initialTab?: Tab }) 
         <div>
           <div className="mb-3 flex items-center justify-between">
             <p className="text-sm text-zinc-500">
-              {t("Build a report, save it, run it again, or have RestroSphere email it on a schedule.")}
+              {t("Build a report, save it, run it again, or have Stay and Dine email it on a schedule.")}
             </p>
             <Button
               onClick={() => {

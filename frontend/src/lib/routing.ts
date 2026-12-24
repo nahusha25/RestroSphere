@@ -1,10 +1,9 @@
-// The SPA is served at /izensphere-stay-and-dine in production (with /kamra and /stay-and-dine supported) and at / by the Vite dev server.
+// The SPA is served at /stay-and-dine in production (with /kamra supported) and at / by the Vite dev server.
 export const ROUTER_BASENAME = (() => {
   if (!import.meta.env.PROD) return "/"
   const p = typeof window !== "undefined" ? window.location.pathname : ""
   if (p.startsWith("/kamra")) return "/kamra"
-  if (p.startsWith("/stay-and-dine")) return "/stay-and-dine"
-  return "/izensphere-stay-and-dine"
+  return "/stay-and-dine"
 })()
 
 // Prefix an in-app path with the basename for a full-page navigation

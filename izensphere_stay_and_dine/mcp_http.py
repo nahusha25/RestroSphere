@@ -326,7 +326,7 @@ def _dispatch_method(method: str, params: dict, grant) -> dict:
 		return {
 			"protocolVersion": version,
 			"capabilities": {"tools": {"listChanged": False}},
-			"serverInfo": {"name": "izensphere_stay_and_dine", "version": str(TOOL_COUNT), "title": "Izensphere Stay and Dine"},
+			"serverInfo": {"name": "izensphere_stay_and_dine", "version": str(TOOL_COUNT), "title": "Stay and Dine"},
 			"instructions": INSTRUCTIONS,
 		}
 	if method in ("notifications/initialized", "notifications/cancelled"):

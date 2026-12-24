@@ -1,4 +1,4 @@
-/*  The RestroSphere app suite.
+/*  The Stay and Dine app suite.
     Standardized Phase 1 Navigation Architecture.
     Organized into 10 core business operations:
     1. Dashboard

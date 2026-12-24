@@ -1,7 +1,7 @@
 [project]
 name = "izensphere_stay_and_dine"
 authors = [
-    { name = "Izensphere", email = "dine@izensphere.com"}
+    { name = "Nahusha R" }
 ]
 description = "Complete Hotel and Restaurant Management System"
 requires-python = ">=3.10"

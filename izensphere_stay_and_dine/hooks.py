@@ -1,27 +1,27 @@
 app_name = "izensphere_stay_and_dine"
-app_title = "Izensphere Stay and Dine"
-app_publisher = "Izensphere"
+app_title = "Stay and Dine"
+app_publisher = "Nahusha R"
 app_description = (
-	"Izensphere Stay and Dine — A World of Flavours. "
+	"Stay and Dine — A World of Flavours. "
 	"Hotel PMS, Restaurant POS, Kitchen Display System, room & table management, orders, "
 	"reservations, folios and GST billing."
 )
-app_email = "dine@izensphere.com"
+app_email = ""
 app_license = "agpl-3.0"
 
 # Branding shown in the Desk navbar, app switcher and marketplace listing.
-app_logo_url = "/files/izensphere-stay-and-dine-logo.svg"
+app_logo_url = "/assets/izensphere_stay_and_dine/izensphere-stay-and-dine-logo.svg"
 app_icon = "octicon octicon-home"
 app_color = "#142B49"
 
-# The product UI is the React SPA at /izensphere-stay-and-dine; surface it in the Apps launcher
+# The product UI is the React SPA at /stay-and-dine; surface it in the Apps launcher
 # (and the /apps grid) so users land on it instead of the Desk.
 add_to_apps_screen = [
 	{
 		"name": "izensphere_stay_and_dine",
-		"logo": "/files/izensphere-stay-and-dine-logo.svg",
-		"title": "Izensphere Stay and Dine",
-		"route": "/izensphere-stay-and-dine",
+		"logo": "/assets/izensphere_stay_and_dine/izensphere-stay-and-dine-logo.svg",
+		"title": "Stay and Dine",
+		"route": "/stay-and-dine",
 	}
 ]
 
@@ -110,25 +110,25 @@ kamra_localization = {
 # page (kamra/www/izensphere_stay_and_dine.py) serves the built shell with the CSRF token
 # injected; every deep link falls through to it so browser refresh works.
 website_route_rules = [
-	{"from_route": "/izensphere-stay-and-dine/<path:app_path>", "to_route": "izensphere-stay-and-dine"},
-	{"from_route": "/stay-and-dine/<path:app_path>", "to_route": "izensphere-stay-and-dine"},
+	{"from_route": "/stay-and-dine/<path:app_path>", "to_route": "stay-and-dine"},
+	{"from_route": "/izensphere-stay-and-dine/<path:app_path>", "to_route": "izensphere-stay-and-dine"},  # former address
 	{"from_route": "/kamra/<path:app_path>", "to_route": "kamra"},
 ]
 
 # Clean, shareable guest URLs redirect into the SPA's routes.
 website_redirects = [
-	{"source": r"/hotel-book$", "target": "/izensphere-stay-and-dine/book"},
-	{"source": r"/hotel-book/(.*)", "target": r"/izensphere-stay-and-dine/book/\1"},
-	{"source": r"/stay$", "target": "/izensphere-stay-and-dine/stay"},
-	{"source": r"/stay/(.*)", "target": r"/izensphere-stay-and-dine/stay/\1"},
-	{"source": r"/hk$", "target": "/izensphere-stay-and-dine/hk"},
-	{"source": r"/checkin/(.*)", "target": r"/izensphere-stay-and-dine/checkin/\1"},
-	{"source": r"/room-board$", "target": "/izensphere-stay-and-dine/room-board"},
-	{"source": r"/room-board/(.*)", "target": r"/izensphere-stay-and-dine/room-board/\1"},
-	{"source": r"/housekeeping-board$", "target": "/izensphere-stay-and-dine/housekeeping-board"},
-	{"source": r"/housekeeping$", "target": "/izensphere-stay-and-dine/housekeeping"},
-	{"source": r"/lost-found$", "target": "/izensphere-stay-and-dine/lost-found"},
-	{"source": r"/lost-and-found$", "target": "/izensphere-stay-and-dine/lost-found"},
+	{"source": r"/hotel-book$", "target": "/stay-and-dine/book"},
+	{"source": r"/hotel-book/(.*)", "target": r"/stay-and-dine/book/\1"},
+	{"source": r"/stay$", "target": "/stay-and-dine/stay"},
+	{"source": r"/stay/(.*)", "target": r"/stay-and-dine/stay/\1"},
+	{"source": r"/hk$", "target": "/stay-and-dine/hk"},
+	{"source": r"/checkin/(.*)", "target": r"/stay-and-dine/checkin/\1"},
+	{"source": r"/room-board$", "target": "/stay-and-dine/room-board"},
+	{"source": r"/room-board/(.*)", "target": r"/stay-and-dine/room-board/\1"},
+	{"source": r"/housekeeping-board$", "target": "/stay-and-dine/housekeeping-board"},
+	{"source": r"/housekeeping$", "target": "/stay-and-dine/housekeeping"},
+	{"source": r"/lost-found$", "target": "/stay-and-dine/lost-found"},
+	{"source": r"/lost-and-found$", "target": "/stay-and-dine/lost-found"},
 ]
 
 # Each item in the list will be shown as an app in the apps page
