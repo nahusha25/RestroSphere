@@ -20,7 +20,7 @@ build-backend = "flit_core.buildapi"
 
 # Frappe Framework compatibility
 [tool.bench.frappe-dependencies]
-frappe = ">=16.0.0,<17.0.0"
+frappe = ">=16.66.0,<17.0.0"
 
 # Ubuntu packages for Frappe Cloud deployment
 [deploy.dependencies.apt]
