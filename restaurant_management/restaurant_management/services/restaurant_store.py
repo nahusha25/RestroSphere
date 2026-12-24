@@ -7598,7 +7598,7 @@ def api_get_inventory_reports(report_type="stock_balance", from_date=None, to_da
 # =============================================================================
 # Customer Booking & Reservation Whitelisted APIs
 # =============================================================================
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def api_get_booking_availability(date=None, party_size=2):
 	"""
 	Public guest-accessible availability lookup for date and party size.
@@ -7611,7 +7611,7 @@ def api_get_booking_availability(date=None, party_size=2):
 	return ReservationService.get_availability(booking_date=date, party_size=party_size)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def api_create_public_booking(booking_date, booking_time, party_size, customer_name, customer_mobile, notes=""):
 	"""
 	Public guest-accessible reservation submission endpoint.
@@ -7632,7 +7632,7 @@ def api_create_public_booking(booking_date, booking_time, party_size, customer_n
 	)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def api_get_booking_info(booking_ref, customer_mobile=None):
 	"""
 	Lookup booking details by booking reference.
@@ -7746,7 +7746,7 @@ def stamp_room_order(order_id, stay, room):
 		RestaurantStore.save_data(data)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def api_get_table_menu(table_no, visit_code=None, property=None):
 	"""
 	Public customer endpoint to browse menu and view table/room state.
@@ -7877,7 +7877,7 @@ def api_get_table_menu(table_no, visit_code=None, property=None):
 	}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def api_verify_table_passcode(table_no, visit_code, property=None):
 	"""
 	Validates that the entered passcode matches the seated table visit or active hotel room stay.
@@ -7936,7 +7936,7 @@ def api_verify_table_passcode(table_no, visit_code, property=None):
 	}
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @store_locked
 def api_submit_guest_order(table_no, visit_code, items, notes="", idempotency_key=""):
 	"""
@@ -8162,7 +8162,7 @@ def api_set_customer_base_url(base_url):
 	return RestaurantStore.set_customer_base_url(base_url)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def api_call_waiter(table_no, visit_code):
 	"""
 	Guest endpoint to call waiter assistance for a seated table.
@@ -8170,7 +8170,7 @@ def api_call_waiter(table_no, visit_code):
 	return RestaurantStore.call_waiter(table_no=table_no, visit_code=visit_code)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def api_request_bill(table_no, visit_code):
 	"""
 	Guest endpoint to request bill for an active seated visit.
@@ -8196,7 +8196,7 @@ def api_mark_bill_handled(table_no):
 	return RestaurantStore.mark_bill_handled(table_no=table_no)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def api_get_booking_by_token(booking_ref, cancel_token):
 	"""
 	Guest endpoint to retrieve booking details authenticated by unguessable cancel_token.
@@ -8205,7 +8205,7 @@ def api_get_booking_by_token(booking_ref, cancel_token):
 	return ReservationService.get_booking_by_token(booking_ref=booking_ref, cancel_token=cancel_token)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def api_cancel_customer_booking(booking_ref, cancel_token, reason=""):
 	"""
 	Guest endpoint to cancel a confirmed booking authenticated by unguessable cancel_token.
