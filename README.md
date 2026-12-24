@@ -11,7 +11,8 @@ Open **`/showcase`** and watch a full evening of service in two minutes. The gue
 | | |
 |---|---|
 | ![Guest menu on a phone](docs/images/guest-menu.jpg) | **Guests order from their table.** Scan the QR code, enter the table passcode, order, add another round, call a waiter or ask for the bill. No app and no login. |
-| ![Kitchen display](docs/images/kitchen.jpg) | **The kitchen sees every round.** Tickets show live timers and the exact ingredients each dish needs. Starting a ticket deducts its recipe from kitchen stock, once. |
+| ![Kitchen display](docs/images/kitchen.jpg) | **The kitchen sees every round.** Tickets show live timers and turn yellow after 15 minutes, then red after 25. Each dish opens its exact ingredients. Starting a ticket deducts its recipe from kitchen stock, once. |
+| ![Order screen](docs/images/pos.jpg) | **Orders take a few taps.** Dine-in, takeaway and delivery share one screen, with dish photos, notes and GST worked out as you go. |
 | ![Floor plan](docs/images/floor.jpg) | **Staff run the floor visually.** Seat walk-ins, check in reservations, move tables and see what each party is waiting for. |
 | ![Reports](docs/images/reports.jpg) | **The numbers reconcile.** GST bills, UPI, card and cash payments, revenue by area and by dish, wastage and purchasing. |
 
@@ -60,6 +61,8 @@ flowchart LR
 
 ## Install
 
+Needs Frappe 16.66 or newer.
+
 ```bash
 cd $PATH_TO_YOUR_BENCH
 bench get-app https://github.com/nahusha25/RestroSphere.git --branch version-16
@@ -79,7 +82,7 @@ Orders, tables, menu and stock are stored in one JSON file per site, which suits
 
 ## Optional: hotel integration
 
-RestroSphere runs on its own. If you also install **Stay & Dine** from the [`hotel-version-16`](https://github.com/nahusha25/RestroSphere/tree/hotel-version-16) branch, it adds a Rooms screen, room-service ordering and table bills that post to the guest's folio, a check-out guard for unpaid food, and room booking on `/customer-booking`.
+RestroSphere runs on its own. If you also install **Stay & Dine** from the [`hotel-version-16`](https://github.com/nahusha25/RestroSphere/tree/hotel-version-16) branch, it adds a Rooms screen, room-service ordering and table bills that post to the guest's folio, a check-out guard for unpaid food, and room booking on `/customer-booking`. Its README has the [install steps](https://github.com/nahusha25/RestroSphere/tree/hotel-version-16#installation).
 
 ## License
 
