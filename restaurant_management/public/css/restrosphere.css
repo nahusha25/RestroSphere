@@ -596,6 +596,7 @@ body.rs-app {
 .rs-app .served-orders-title { font-size: 17px; font-weight: 700; color: var(--rs-ink); } .rs-app .served-orders-title i { display: none; }
 .rs-app .served-orders-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
 .rs-app .served-order-card { display: flex; justify-content: space-between; align-items: center; padding: 13px 15px; border: 0; border-radius: 14px; background: var(--rs-sunken); box-shadow: none; }
+.rs-app .served-order-top { flex-wrap: wrap; } .rs-app .served-order-top > span { white-space: nowrap; }
 .rs-app .served-order-table { font-size: 19px; font-weight: 700; letter-spacing: -.02em; color: var(--rs-ink); } .rs-app .served-order-table i, .rs-app .served-order-customer i { display: none; }
 .rs-app .served-order-amount { font-size: 16px; font-weight: 700; color: var(--rs-ink); }
 .rs-app .served-order-card .btn { min-height: 44px; padding: 0 16px; font-size: 14px; border-radius: 12px; }
