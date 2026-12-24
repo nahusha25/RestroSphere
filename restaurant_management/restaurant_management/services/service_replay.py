@@ -350,7 +350,7 @@ class ServiceSimulator:
 		}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def get_service_replay(scenario="friday"):
 	"""
 	Public timeline for /showcase. Only the preset scenarios exist and each result is cached,
