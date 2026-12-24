@@ -32,7 +32,7 @@ def before_request():
 					for r in site_hooks.get("website_redirects", []):
 						src = r.get("source", "") if isinstance(r, dict) else ""
 						tgt = r.get("target", "") if isinstance(r, dict) else ""
-						if "book" in src and ("izensphere" in tgt or "kamra" in tgt):
+						if "book" in src and any(app in tgt for app in ("stay-and-dine", "kamra")):
 							continue
 						filtered.append(r)
 					site_hooks["website_redirects"] = filtered
